@@ -1047,8 +1047,32 @@
             <aside class="w-64 bg-navy text-gray-300 flex flex-col justify-between p-4 flex-shrink-0 h-screen overflow-y-auto">
                 <div>
                     <div class="flex items-center gap-3 px-3 py-4 mb-4 border-b border-gray-800">
-                        <div class="w-10 h-10 rounded-xl bg-gray-900 flex items-center justify-center p-1 border border-gray-700 shrink-0">
-                            <svg class="w-full h-full" viewBox="0 0 100 100" fill="none"><circle cx="50" cy="50" r="42" stroke="#22d3ee" stroke-width="3" stroke-dasharray="6 3" opacity=".8"/><g transform="rotate(45 50 50)"><path d="M50 14 L60 50 L50 46 Z" fill="#38bdf8"/><path d="M50 14 L40 50 L50 46 Z" fill="#0284c7"/><path d="M50 86 L60 50 L50 54 Z" fill="#0f172a"/><path d="M50 86 L40 50 L50 54 Z" fill="#334155"/></g><circle cx="50" cy="50" r="4" fill="#fff"/></svg>
+                        <div class="w-10 h-10 rounded-xl bg-gray-900 flex items-center justify-center p-1 shadow-lg shadow-cyan-500/10 border border-gray-700 relative group shrink-0">
+                            <div class="absolute inset-0 bg-gradient-to-r from-cyan-500 to-indigo-500 rounded-xl opacity-20 blur-sm group-hover:opacity-40 transition-opacity"></div>
+                            <svg class="w-full h-full relative z-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <defs>
+                                    <linearGradient id="adminNorth" x1="50" y1="15" x2="50" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient>
+                                    <linearGradient id="adminSouth" x1="50" y1="50" x2="50" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#0f172a"/></linearGradient>
+                                    <linearGradient id="adminRing" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#22d3ee"/><stop offset="50%" stop-color="#818cf8"/><stop offset="100%" stop-color="#c084fc"/></linearGradient>
+                                </defs>
+                                <circle cx="50" cy="50" r="42" stroke="url(#adminRing)" stroke-width="3" stroke-dasharray="6 3" class="opacity-80"/>
+                                <circle cx="50" cy="50" r="34" stroke="#334155" stroke-width="2"/>
+                                <circle cx="50" cy="10" r="2.5" fill="#38bdf8"/>
+                                <circle cx="90" cy="50" r="2.5" fill="#818cf8"/>
+                                <circle cx="50" cy="90" r="2.5" fill="#334155"/>
+                                <circle cx="10" cy="50" r="2.5" fill="#818cf8"/>
+                                <g transform="rotate(45 50 50)">
+                                    <path d="M50 14 L60 50 L50 46 Z" fill="url(#adminNorth)"/>
+                                    <path d="M50 14 L40 50 L50 46 Z" fill="#0284c7"/>
+                                    <path d="M50 86 L60 50 L50 54 Z" fill="url(#adminSouth)"/>
+                                    <path d="M50 86 L40 50 L50 54 Z" fill="#334155"/>
+                                    <rect x="42" y="44" width="16" height="5" rx="1.5" fill="#06b6d4"/>
+                                    <rect x="42" y="51" width="16" height="5" rx="1.5" fill="#3b82f6"/>
+                                    <circle cx="54" cy="46.5" r="0.8" fill="#ffffff"/>
+                                    <circle cx="54" cy="53.5" r="0.8" fill="#ffffff"/>
+                                </g>
+                                <circle cx="50" cy="50" r="4" fill="#ffffff" filter="drop-shadow(0 0 4px #38bdf8)"/>
+                            </svg>
                         </div>
                         <div class="flex flex-col">
                             <span class="font-black text-lg tracking-wide text-white leading-none mt-1">KOMPAS<span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400">LAB</span></span>
