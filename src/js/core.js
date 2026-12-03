@@ -22,7 +22,10 @@ const readFile = (file, max = 2 * 1024 * 1024) => new Promise((ok, no) => {
     if (!file) return ok(null);
     if (!/^image\//.test(file.type)) return no('File harus berupa gambar (JPG/PNG).');
     if (file.size > max) return no('Ukuran foto maksimal 2 MB.');
-    const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no('Gagal membaca file.'); r.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = () => ok(reader.result);
+    reader.onerror = () => no('Gagal membaca file.');
+    reader.readAsDataURL(file);
 });
 
 // ---------- hash kata sandi (SHA-256, sinkron) ----------
@@ -78,11 +81,24 @@ let ACTOR = () => 'Sistem';   // diganti oleh user.js / admin.js
 // ---------- penyimpanan ----------
 let db;   // diisi di baris paling bawah file ini
 function load() {
-    try { const r = JSON.parse(localStorage.getItem(DB_KEY)); if (r && r.v === 2) return r; } catch (e) { /* data rusak -> seed ulang */ }
-    const s = seed(); try { localStorage.setItem(DB_KEY, JSON.stringify(s)); } catch (e) { }
-    return s;
+    try {
+        const stored = JSON.parse(localStorage.getItem(DB_KEY));
+        if (stored && stored.v === 2) return stored;
+    } catch (e) { /* data rusak -> seed ulang */ }
+
+    const initialData = seed();
+    try {
+        localStorage.setItem(DB_KEY, JSON.stringify(initialData));
+    } catch (e) { }
+    return initialData;
 }
-function save() { try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) { alert('Penyimpanan penuh. Hapus data lama atau foto bukti.'); } }
+function save() {
+    try {
+        localStorage.setItem(DB_KEY, JSON.stringify(db));
+    } catch (e) {
+        alert('Penyimpanan penuh. Hapus data lama atau foto bukti.');
+    }
+}
 function resetDemo() { db = seed(); save(); }
 window.addEventListener('storage', e => { if (e.key === DB_KEY) { db = load(); if (window.onDBChange) window.onDBChange(); } });
 setInterval(() => { if (sync() && window.onDBChange) window.onDBChange(); }, 60000);

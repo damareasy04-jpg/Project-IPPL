@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const adminSource = fs.readFileSync(path.join(__dirname, 'Admin.js'), 'utf8');
+const adminSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'Admin.js'), 'utf8');
 const start = adminSource.indexOf('function issueNext(');
 const end = adminSource.indexOf('// ================= PENGUMUMAN =================', start);
 const issueWorkflow = adminSource.slice(start, end);

@@ -21,7 +21,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="src/css/style.css">
 </head>
 <body class="bg-graybg text-gray-800 font-sans min-h-screen flex">
 
@@ -1144,12 +1144,12 @@
         document.addEventListener('DOMContentLoaded', async () => {
             try {
                 if (adminMode) {
-                    await loadAppScript('Admin.js');
+                    await loadAppScript('src/js/Admin.js');
                     checkSession();
                     return;
                 }
-                await loadAppScript('core.js');
-                await loadAppScript('user.js');
+                await loadAppScript('src/js/core.js');
+                await loadAppScript('src/js/user.js');
                 initializeUserApp();
             } catch (error) {
                 console.error(error);

@@ -4,8 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const coreSource = fs.readFileSync(path.join(__dirname, 'core.js'), 'utf8');
-const userSource = fs.readFileSync(path.join(__dirname, 'user.js'), 'utf8');
+const coreSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'core.js'), 'utf8');
+const userSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'user.js'), 'utf8');
 const loginSessionStart = userSource.indexOf('function storeLoginSession(');
 const loginSessionEnd = userSource.indexOf('\nfunction handleLogin(', loginSessionStart);
 const loginSessionWorkflow = userSource.slice(loginSessionStart, loginSessionEnd);

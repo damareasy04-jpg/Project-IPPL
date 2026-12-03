@@ -12,7 +12,12 @@ let userAppInitialized = false;
 function initializeUserApp() {
     if (userAppInitialized) return;
     userAppInitialized = true;
-    document.addEventListener('click', e => { const w = $('notif-wrapper'); if (w && !w.contains(e.target)) $('notif-panel').classList.add('hidden'); });
+    document.addEventListener('click', event => {
+        const wrapper = $('notif-wrapper');
+        if (wrapper && !wrapper.contains(event.target)) {
+            $('notif-panel').classList.add('hidden');
+        }
+    });
     checkSession();
 }
 window.onDBChange = () => {
@@ -70,10 +75,11 @@ function storeLoginSession(user) {
     if (user.role === 'Admin') {
         sessionStorage.removeItem(SES_U);
         sessionStorage.setItem(SES_A, JSON.stringify({ name: user.name, nim: user.nim }));
-    } else {
-        sessionStorage.removeItem(SES_A);
-        sessionStorage.setItem(SES_U, user.nim);
+        return;
     }
+
+    sessionStorage.removeItem(SES_A);
+    sessionStorage.setItem(SES_U, user.nim);
 }
 function handleLogin(e) {
     e.preventDefault();

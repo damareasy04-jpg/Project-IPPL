@@ -13,7 +13,9 @@ function loadAdminSession() {
     }
     if (localStorage.getItem(LEGACY_SES)) localStorage.removeItem(LEGACY_SES);
     if (!stored) return null;
-    try { return JSON.parse(stored); } catch {
+    try {
+        return JSON.parse(stored);
+    } catch {
         sessionStorage.removeItem(SES);
         return null;
     }
@@ -23,7 +25,13 @@ const addCalendarDays = (date, days) => {
     result.setDate(result.getDate() + days);
     return localISODate(result);
 };
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+const load = (key, fallback) => {
+    try {
+        return JSON.parse(localStorage.getItem(key)) || fallback;
+    } catch {
+        return fallback;
+    }
+};
 
 function adminHashPw(pw, nim) {
     const str = unescape(encodeURIComponent(nim + ':' + pw + ':kompas-lab'));
