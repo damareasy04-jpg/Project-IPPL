@@ -6,7 +6,7 @@ KOMPAS Lab adalah prototipe aplikasi inventaris laboratorium berbasis HTML, CSS,
 
 1. Buka folder proyek di Visual Studio Code.
 2. Jalankan server web lokal dari folder proyek, misalnya menggunakan ekstensi Live Server, atau deploy folder ini sebagai situs statis.
-3. Buka `index.html`. Jika konfigurasi Supabase sudah diisi, login, pendaftaran, katalog aset, dan alur peminjaman memakai Supabase. Jika belum, aplikasi berjalan dalam mode demo lokal.
+3. Buka `index.html`. Konfigurasi lokal Supabase dikosongkan, sehingga aplikasi berjalan dalam mode lokal dan data disimpan di browser. Untuk deploy Vercel dengan Supabase, isi Environment Variables sesuai bagian deployment di bawah.
 4. Akun demo lokal hanya tersedia dalam mode tanpa konfigurasi Supabase.
 
 ## Struktur folder
@@ -19,11 +19,20 @@ KOMPAS Lab adalah prototipe aplikasi inventaris laboratorium berbasis HTML, CSS,
 
 ## Menggunakan akun User dan Admin
 
-Untuk memakai akun sungguhan, siapkan project Supabase mengikuti [panduan Supabase](supabase/README.md), jalankan skrip SQL berurutan sampai nomor 21, deploy Edge Function login, dan tetapkan satu profil terverifikasi sebagai Admin. Pengajuan peminjaman yang dibuat pengguna akan muncul di menu **Peminjaman** Admin dan keputusan Admin tersimpan untuk dilihat pengguna di perangkat lain.
+Untuk memakai akun sungguhan, siapkan project Supabase mengikuti [panduan Supabase](supabase/README.md), jalankan seluruh skrip SQL berurutan sampai nomor 24, deploy Edge Function login dan undangan akun, lalu tetapkan satu profil terverifikasi sebagai Admin. Booking ruang, peminjaman, pengembalian, denda, laporan kendala, aset, pengguna, pengumuman, dan pengadaan tersimpan di Supabase agar dapat dilihat lintas perangkat.
 
 Jangan masukkan data pribadi ke mode demo lokal. Sebelum memakai data nyata, pastikan konfigurasi Supabase, Auth, kebijakan RLS, dan akun Admin sudah diverifikasi.
 
-## Fitur demo
+## Deploy ke Vercel
+
+Vercel membangun situs statis ini dengan `scripts/build-vercel.js`, yang membuat konfigurasi browser dari Environment Variables saat build. Pada pengaturan project Vercel, gunakan preset **Other** dan tambahkan untuk environment yang akan dipakai:
+
+- `SUPABASE_URL` — URL root project, misalnya `https://<project-ref>.supabase.co` (tanpa `/rest/v1`).
+- `SUPABASE_ANON_KEY` — Supabase publishable key atau legacy anon key. Nilai ini akan tersedia di browser; jangan gunakan service-role/secret key.
+
+Build command dan output directory sudah ditentukan di `vercel.json`. Setiap kali mengubah Environment Variables, lakukan redeploy. Edge Functions `login-by-identifier` dan `admin-invite-user` harus dideploy terpisah ke Supabase; simpan `SUPABASE_SERVICE_ROLE_KEY` hanya sebagai Supabase Edge Function secret.
+
+## Fitur
 
 - Katalog dan pengajuan peminjaman alat; mahasiswa dapat mengajukan beberapa jenis alat dalam satu pengajuan, sesuai batas jenis alat aktif yang berlaku. Sebelum dikirim, mahasiswa meninjau ringkasan setiap alat, jumlah, jadwal, dan tujuan. Surat pengantar tugas akhir wajib dilampirkan dan tersedia untuk diunduh Admin. Status pengajuan dapat dipantau di menu Peminjaman Saya; persetujuan menampilkan jadwal serta kode pengambilan, sedangkan penolakan disertai alasan di Riwayat Transaksi. Pengembalian harus diajukan pengguna per jenis alat dan jumlah unit sebelum Admin dapat memeriksa kondisi; tenggat dan denda tetap dihitung dari transaksi.
 - Persetujuan booking ruang memeriksa ulang kapasitas, hari kerja, durasi, jam layanan, tanggungan akun, dan benturan pada hari kerja. Pembayaran denda yang ditolak dapat dikirim ulang oleh pengguna dengan alasan penolakan yang tercatat.
@@ -37,9 +46,9 @@ node --test
 ## Batasan keamanan dan data
 
 - Mode demo tanpa konfigurasi Supabase menyimpan data di `localStorage`, yang tidak tersinkron antarperangkat.
-- Dengan Supabase, autentikasi dan data katalog/peminjaman tersimpan online. Booking ruangan, proses pengembalian, denda, laporan kendala, serta sebagian besar pengelolaan aset dan pengguna masih menggunakan penyimpanan lokal dan tidak tersinkron.
-- Akun demo lokal tidak otomatis dipindahkan ke Supabase; pengguna perlu mendaftar ulang dan aset lokal disalin satu kali oleh Admin jika tabel aset masih kosong.
+- Dengan Supabase, alur operasional aplikasi tersimpan online. Backup/restore browser tetap lokal dan tidak tersinkron.
+- Akun serta riwayat yang sebelumnya tersimpan di browser tidak otomatis dipindahkan. Akun lama harus dibuat/diundang ulang; impor data lama perlu ditinjau dan dilakukan terpisah.
 - 2FA, SSO, gateway email/WhatsApp, dan matriks hak akses belum diterapkan. Nilai matriks hak akses hanya merupakan referensi tampilan.
 - Backup hanya dibuat ketika tombol backup manual ditekan. Salinan di dalam aplikasi tetap berada di browser yang sama; unduh backup dan simpan secara terpisah.
 
-Aplikasi ini hanya untuk demonstrasi/tugas kuliah. Untuk penggunaan nyata, diperlukan backend dengan autentikasi dan otorisasi server, database terpusat, pemulihan sandi melalui token/OTP, serta backup otomatis di server.
+Aplikasi ini dibuat untuk demonstrasi/tugas kuliah. Sebelum digunakan dengan data nyata, terapkan semua SQL, konfigurasi Auth dan email, uji akses dua peran pada project Supabase, serta siapkan backup terpisah.

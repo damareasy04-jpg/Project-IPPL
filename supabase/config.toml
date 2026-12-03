@@ -1,2 +1,5 @@
 [functions.login-by-identifier]
 verify_jwt = false
+
+[functions.admin-invite-user]
+verify_jwt = false

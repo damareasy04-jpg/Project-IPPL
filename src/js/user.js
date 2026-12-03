@@ -9,6 +9,7 @@ const loanRequest = { items: [] };
 ACTOR = () => me ? me.name : 'Tamu';
 
 let userAppInitialized = false;
+let userCloudRefreshPromise = null;
 function initializeUserApp() {
     if (userAppInitialized) return;
     userAppInitialized = true;
@@ -41,18 +42,35 @@ window.onDBChange = () => {
     renderAll();
 };
 async function refreshUserCloudData() {
-    if (!me || !window.kompasBackend?.isConfigured || document.hidden) return;
-    try {
-        const [assets, loans] = await Promise.all([
-            window.kompasBackend.loadAssets(),
-            window.kompasBackend.loadLoans()
-        ]);
-        db.assets = assets;
-        db.loans = loans;
-        renderAll();
-    } catch (error) {
-        showToast(`Gagal memperbarui data online: ${error.message}`, 'error');
-    }
+    if (!me || !window.kompasBackend?.isConfigured || document.hidden || userCloudRefreshPromise) return;
+    userCloudRefreshPromise = window.kompasBackend.loadCloudData(false)
+        .then(async data => {
+            const profile = await window.kompasBackend.getProfile();
+            if (!profile || profile.status !== 'Aktif') {
+                await window.kompasBackend.signOut();
+                return handleLogout();
+            }
+            if (profile.role === 'Admin') {
+                window.location.replace('index.html?mode=admin');
+                return;
+            }
+            Object.assign(me, profile);
+            Object.assign(db, {
+                assets: data.assets,
+                loans: data.loans,
+                bookings: data.bookings,
+                fines: data.fines,
+                laporan: data.laporan,
+                notifications: data.notifications,
+                pengumuman: data.pengumuman,
+                settings: { ...db.settings, ...data.settings }
+            });
+            Object.assign(db.policy, data.policy);
+            renderAll();
+        })
+        .catch(error => showToast(`Gagal memperbarui data online: ${error.message}`, 'error'))
+        .finally(() => { userCloudRefreshPromise = null; });
+    return userCloudRefreshPromise;
 }
 window.addEventListener('focus', refreshUserCloudData);
 setInterval(refreshUserCloudData, 15000);
@@ -86,12 +104,18 @@ async function checkSession() {
             }
 
             me = saveAuthenticatedProfile(profile);
-            const [assets, loans] = await Promise.all([
-                window.kompasBackend.loadAssets(),
-                window.kompasBackend.loadLoans()
-            ]);
-            db.assets = assets;
-            db.loans = loans;
+            const cloudData = await window.kompasBackend.loadCloudData(false);
+            Object.assign(db, {
+                assets: cloudData.assets,
+                loans: cloudData.loans,
+                bookings: cloudData.bookings,
+                fines: cloudData.fines,
+                laporan: cloudData.laporan,
+                notifications: cloudData.notifications,
+                pengumuman: cloudData.pengumuman,
+                settings: { ...db.settings, ...cloudData.settings }
+            });
+            Object.assign(db.policy, cloudData.policy);
             $('view-login').classList.add('hidden');
             $('app-layout').classList.remove('hidden');
         } catch (error) {
@@ -570,15 +594,18 @@ async function batalkanLoan(id) {
     if (window.kompasBackend?.isConfigured) {
         try {
             await window.kompasBackend.updateLoan(id, { status: ST.BATAL }, l.status);
+            await refreshUserCloudData();
+            showToast('Pengajuan dibatalkan.');
         } catch (error) {
             return showToast(error.message, 'error');
         }
+        return;
     }
     gantiStatusLoan(l, ST.BATAL, 'Dibatalkan peminjam');
     notify({ untuk: 'ADMIN', icon: 'fa-ban', style: 'text-gray-600 bg-gray-50', title: 'Pengajuan dibatalkan', desc: `${me.name} membatalkan ${id}.`, view: 'loans' });
     log('Batalkan pengajuan ' + id); save(); showToast('Pengajuan dibatalkan.'); renderAll();
 }
-function ajukanKembali(id, toolId) {
+async function ajukanKembali(id, toolId) {
     const l = db.loans.find(x => x.id === id);
     const item = l && l.items.find(entry => entry.toolId === toolId);
     if (!l || !item || !OUT.includes(l.status)) return showToast('Item peminjaman tidak ditemukan atau tidak sedang dipinjam.', 'error');
@@ -586,6 +613,16 @@ function ajukanKembali(id, toolId) {
     const input = $(`return-qty-${id}-${toolId}`), qty = Number(input.value), remaining = qtySisaItem(item);
     if (!Number.isInteger(qty) || qty < 1 || qty > remaining) return showToast(`Jumlah pengembalian harus 1 - ${remaining} unit.`, 'error');
     if (!confirm(`Pastikan ${qty} unit ${item.nama} sudah dibawa ke ruang Admin. Ajukan pengembalian item ini?`)) return;
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.requestReturn(l, [{ remoteId: item.remoteId, quantity: qty }]);
+            await refreshUserCloudData();
+            showToast('Pengembalian item diajukan. Menunggu pemeriksaan Admin.');
+        } catch (error) {
+            showToast(error.message, 'error');
+        }
+        return;
+    }
     item.returnRequestedQty = qty;
     l.pengembalianDiajukan = true;
     notify({ untuk: 'ADMIN', icon: 'fa-undo', style: 'text-teal-600 bg-teal-50', title: 'Pengembalian diajukan', desc: `${me.name} mengajukan pengembalian ${qty} unit ${item.nama} pada transaksi ${id}.`, view: 'loans' });
@@ -708,7 +745,7 @@ function cekBentrokLive() {
     box.innerHTML = a.length ? `<i class="fas fa-times-circle mr-1"></i> Bentrok dengan booking yang sudah disetujui (${a.map(b => b.id).join(', ')}). Pilih jadwal lain.`
         : w.length ? `<i class="fas fa-exclamation-triangle mr-1"></i> Ada pengajuan lain yang masih menunggu pada jadwal ini; Admin yang menentukan.` : '<i class="fas fa-check-circle mr-1"></i> Jadwal tersedia.';
 }
-function handleBookingSubmit(e) {
+async function handleBookingSubmit(e) {
     e.preventDefault();
     const p = db.policy, f = bkForm(), today = todayISO(), peserta = +$('booking-peserta').value, kontak = $('booking-pj-kontak').value.trim();
     const sa = statusAkun(me.nim); let err = '';
@@ -723,6 +760,18 @@ function handleBookingSubmit(e) {
     else if (bookingKonflik(f.ruang, f.tglMulai, f.tglSelesai, f.jamMulai, f.jamSelesai, null, ['Disetujui']).length) err = 'Jadwal bentrok dengan booking yang sudah disetujui.';
     if (err) return showToast(err, 'error');
     const b = { id: nextId('BKG'), nim: me.nim, nama: me.name, ...f, peserta, pj: $('booking-pj').value.trim(), kontak, tujuan: $('booking-tujuan').value.trim(), status: 'Menunggu Persetujuan', createdAt: new Date().toISOString() };
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            b.id = await window.kompasBackend.createBooking(b);
+            await refreshUserCloudData();
+            e.target.reset();
+            switchView('booking');
+            showToast(`Booking ${b.id} terkirim dan menunggu persetujuan Admin. Pantau statusnya di bagian Booking Saya.`);
+        } catch (error) {
+            showToast(error.message, 'error');
+        }
+        return;
+    }
     db.bookings.unshift(b);
     notify({ untuk: 'ADMIN', icon: 'fa-door-open', style: 'text-sky-600 bg-sky-50', title: 'Booking ruang baru', desc: `${me.name} mengajukan ${labNama(b.ruang)} (${b.id}).`, view: 'bookings' });
     log('Ajukan booking ' + b.id); save(); e.target.reset(); switchView('booking'); showToast(`Booking ${b.id} terkirim dan menunggu persetujuan Admin. Pantau statusnya di bagian Booking Saya.`);
@@ -740,11 +789,21 @@ function renderBookingHistory() {
         `<tr class="hover:bg-gray-50"><td class="px-4 py-3"><b class="font-mono text-xs text-gray-700">${esc(b.id)}</b><br><span class="text-xs text-gray-500">${esc(labNama(b.ruang))} · ${b.peserta} peserta</span><br><span class="text-xs text-gray-400">${esc(b.tujuan)}</span></td><td class="px-4 py-3 text-xs">${fmtTgl(b.tglMulai)}${b.tglSelesai !== b.tglMulai ? ' - ' + fmtTgl(b.tglSelesai) : ''}<br>${esc(b.jamMulai)} - ${esc(b.jamSelesai)}</td><td class="px-4 py-3"><span class="rounded-full px-3 py-1 text-xs font-bold ${cls[b.status] || 'bg-gray-100 text-gray-600'}">${esc(b.status)}</span>${b.alasan ? `<p class="mt-2 text-xs text-rose-600">Alasan: ${esc(b.alasan)}</p>` : ''}${b.status === 'Disetujui' ? '<p class="mt-2 text-xs text-gray-600">Jadwal terkonfirmasi. Hadiri kegiatan sesuai tanggal dan jam yang tertera. Setelah waktu berakhir, Admin akan mencatat apakah kegiatan selesai atau tidak digunakan.</p>' : ''}${b.status === 'Selesai' ? '<p class="mt-2 text-xs text-teal-700">Kegiatan telah dicatat selesai oleh Admin.</p>' : ''}${b.status === 'Tidak Digunakan' ? '<p class="mt-2 text-xs text-gray-600">Admin mencatat booking ini tidak digunakan.</p>' : ''}<div class="mt-2">${cancelAction(b)}</div></td></tr>`
     ).join('') || '<tr><td colspan="3" class="px-4 py-8 text-center text-xs text-gray-400">Belum ada booking. Isi formulir untuk mengajukan jadwal ruang.</td></tr>';
 }
-function batalkanBooking(id) {
+async function batalkanBooking(id) {
     const b = db.bookings.find(x => x.id === id);
     if (!b || b.nim !== me.nim) return showToast('Booking tidak ditemukan.', 'error');
     if (!['Menunggu Persetujuan', 'Disetujui'].includes(b.status) || todayISO() >= b.tglMulai) return showToast('Booking hanya dapat dibatalkan sebelum tanggal mulai.', 'error');
     if (!confirm(`Batalkan booking ${id} untuk ${labNama(b.ruang)} pada ${fmtTgl(b.tglMulai)}?`)) return;
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.updateBooking(id, { status: 'Dibatalkan', details: b.details || {} }, b.status);
+            await refreshUserCloudData();
+            showToast('Booking dibatalkan.');
+        } catch (error) {
+            showToast(error.message, 'error');
+        }
+        return;
+    }
     b.status = 'Dibatalkan'; notify({ untuk: 'ADMIN', icon: 'fa-ban', style: 'text-gray-600 bg-gray-50', title: 'Booking dibatalkan', desc: `${me.name} membatalkan ${id}.`, view: 'bookings' });
     log('Batalkan booking ' + id); save(); showToast('Booking dibatalkan.'); renderAll();
 }
@@ -775,7 +834,7 @@ async function previewLaporFoto(e) {
     try { ui.laporFoto = await ambilFoto(e.target.files[0]); } catch (m) { e.target.value = ''; ui.laporFoto = null; return showToast(m, 'error'); }
     const im = $('lapor-foto-preview'); im.src = ui.laporFoto || ''; im.classList.toggle('hidden', !ui.laporFoto);
 }
-function handleLaporSubmit(e) {
+async function handleLaporSubmit(e) {
     e.preventDefault();
     const a = getAset($('lapor-alat').value), jenis = $('lapor-jenis').value, tingkat = document.querySelector('input[name="lapor-tingkat"]:checked');
     if (!a) return showToast('Pilih alat yang bermasalah.', 'error');
@@ -784,6 +843,29 @@ function handleLaporSubmit(e) {
     if (jenis !== JENIS_HILANG && !ui.laporFoto) return showToast('Foto bukti kendala wajib diunggah.', 'error');
     const jumlah = +$('lapor-jumlah').value, mx = maxLapor(a).mx; if (!(jumlah >= 1) || jumlah > mx) return showToast(`Jumlah unit terdampak harus 1 - ${mx}.`, 'error');
     const lp = { id: nextId('LPR'), nim: me.nim, nama: me.name, toolId: a.id, toolName: a.name, jenis, ditemukan: $('lapor-ditemukan').value, tingkat: tingkat.value, tgl: $('lapor-tgl').value, jumlah, deskripsi: $('lapor-deskripsi').value.trim(), foto: ui.laporFoto || '', tahap: 0, riwayat: [{ tahap: TAHAP[0], t: new Date().toISOString(), oleh: me.name, catatan: '' }] };
+    if (window.kompasBackend?.isConfigured) {
+        let photoPath = '';
+        try {
+            if (ui.laporFoto) photoPath = await window.kompasBackend.uploadImageData('issue-attachments', ui.laporFoto);
+            await window.kompasBackend.createIssueReport(lp, photoPath);
+            await refreshUserCloudData();
+        } catch (error) {
+            if (photoPath) {
+                try {
+                    await window.kompasBackend.deleteImage('issue-attachments', photoPath);
+                } catch (cleanupError) {
+                    return showToast(`${error.message} Foto sementara juga gagal dihapus: ${cleanupError.message}`, 'error');
+                }
+            }
+            showToast(error.message, 'error');
+            return;
+        }
+        e.target.reset(); ui.laporFoto = null; $('lapor-foto-preview').classList.add('hidden');
+        const s = $('lapor-sukses'); s.classList.remove('hidden');
+        s.innerHTML = '<p class="font-bold text-green-800"><i class="fas fa-check-circle mr-1"></i> Laporan terkirim</p><p class="text-xs text-green-700 mt-1">Admin akan meninjau laporan Anda. Pantau statusnya di riwayat laporan dan notifikasi.</p>';
+        s.scrollIntoView({ behavior: 'smooth' });
+        return;
+    }
     db.laporan.unshift(lp);
     notify({ untuk: 'ADMIN', icon: 'fa-triangle-exclamation', style: 'text-rose-600 bg-rose-50', title: 'Laporan kendala baru', desc: `${me.name} melaporkan ${a.name} (${jenis}).`, view: 'tickets' });
     log('Laporan kendala ' + lp.id); save(); e.target.reset(); ui.laporFoto = null; $('lapor-foto-preview').classList.add('hidden');
@@ -839,6 +921,26 @@ async function konfirmasiBayarDenda() {
     if (m !== 'Tunai') {
         try { bukti = await ambilFoto($('bayar-bukti').files[0]); } catch (e) { return showToast(e, 'error'); }
         if (!bukti) return showToast('Unggah bukti pembayaran terlebih dahulu.', 'error');
+    }
+    if (window.kompasBackend?.isConfigured) {
+        let proofPath = '';
+        try {
+            if (bukti) proofPath = await window.kompasBackend.uploadImageData('payment-proofs', bukti);
+            await window.kompasBackend.createFinePayment(f, m, proofPath);
+            await refreshUserCloudData();
+            tutupBayarDenda();
+            showToast('Pembayaran dikirim. Menunggu verifikasi Admin.');
+        } catch (error) {
+            if (proofPath) {
+                try {
+                    await window.kompasBackend.deleteImage('payment-proofs', proofPath);
+                } catch (cleanupError) {
+                    return showToast(`${error.message} Bukti sementara juga gagal dihapus: ${cleanupError.message}`, 'error');
+                }
+            }
+            showToast(error.message, 'error');
+        }
+        return;
     }
     f.metode = m; f.bukti = bukti; f.status = 'Menunggu Verifikasi'; f.dibayarAt = new Date().toISOString(); delete f.catatan;
     notify({ untuk: 'ADMIN', icon: 'fa-money-bill-wave', style: 'text-teal-600 bg-teal-50', title: 'Pembayaran denda perlu verifikasi', desc: `${me.name} membayar ${f.id} (${rp(f.nominal)}) via ${m}.`, view: 'fines' });
@@ -907,18 +1009,35 @@ function renderProfilStatus() {
     const s = me.status, el = $('profile-status');
     el.textContent = s === 'Aktif' ? 'Keanggotaan Aktif' : s; el.className = 'inline-block mt-4 px-3 py-1 text-xs font-bold rounded-full ' + (s === 'Aktif' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700');
 }
-function saveProfil() {
+async function saveProfil() {
     const hp = $('profile-hp').value.trim();
     if (hp && !/^[0-9+]{9,15}$/.test(hp)) return showToast('Nomor HP tidak valid (9 - 15 digit).', 'error');
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.saveProfile({ ...me, hp });
+            me.hp = hp;
+            showToast('Profil diperbarui.');
+        } catch (error) {
+            showToast(error.message, 'error');
+        }
+        return;
+    }
     me.hp = hp; log('Ubah kontak profil'); save(); showToast('Profil diperbarui!');
 }
 function handleUbahSandi(e) {
     e.preventDefault();
     const lama = $('pw-lama').value, baru = $('pw-baru').value;
-    if (me.password !== hashPw(lama, me.nim)) return showToast('Kata sandi lama salah.', 'error');
+    if (!window.kompasBackend?.isConfigured && me.password !== hashPw(lama, me.nim)) return showToast('Kata sandi lama salah.', 'error');
     const bad = cekSandiBaru(baru); if (bad) return showToast(bad, 'error');
     if (baru === lama) return showToast('Kata sandi baru harus berbeda dari yang lama.', 'error');
     if (baru !== $('pw-konfirmasi').value) return showToast('Konfirmasi kata sandi tidak sama.', 'error');
+    if (window.kompasBackend?.isConfigured) {
+        window.kompasBackend.changePassword(baru).then(() => {
+            e.target.reset();
+            showToast('Kata sandi berhasil diubah.');
+        }).catch(error => showToast(`Kata sandi gagal diubah: ${error.message}`, 'error'));
+        return;
+    }
     me.password = hashPw(baru, me.nim); log('Ubah kata sandi'); save(); e.target.reset(); showToast('Kata sandi berhasil diubah!');
 }
 
@@ -927,11 +1046,31 @@ const myNotifs = () => db.notifications.filter(n => n.untuk === me.nim);
 function renderNotifications() {
     const L = myNotifs(), unread = L.filter(n => !n.read).length, b = $('notif-badge');
     b.textContent = unread; b.classList.toggle('hidden', !unread);
-    $('notif-list').innerHTML = L.slice(0, 30).map(n => `<button onclick="openNotification(${n.id})" class="w-full text-left px-4 py-3 flex gap-3 hover:bg-gray-50 transition-colors ${n.read ? '' : 'bg-teal-50/40'}"><span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${n.style}"><i class="fas ${n.icon} text-sm"></i></span><span class="flex-1 min-w-0"><span class="flex items-center justify-between gap-2"><span class="text-sm ${n.read ? 'font-medium text-gray-700' : 'font-bold text-gray-900'}">${esc(n.title)}</span>${n.read ? '' : '<span class="w-2 h-2 bg-rose-500 rounded-full shrink-0"></span>'}</span><span class="block text-xs text-gray-500 mt-0.5 leading-snug">${esc(n.desc)}</span><span class="block text-[10px] text-gray-400 mt-1">${waktuRel(n.t)}</span></span></button>`).join('') || '<p class="py-8 text-center text-sm text-gray-400">Tidak ada notifikasi.</p>';
+    $('notif-list').innerHTML = L.slice(0, 30).map(n => `<button onclick="openNotification('${esc(n.id)}')" class="w-full text-left px-4 py-3 flex gap-3 hover:bg-gray-50 transition-colors ${n.read ? '' : 'bg-teal-50/40'}"><span class="w-9 h-9 shrink-0 rounded-full flex items-center justify-center ${n.style}"><i class="fas ${n.icon} text-sm"></i></span><span class="flex-1 min-w-0"><span class="flex items-center justify-between gap-2"><span class="text-sm ${n.read ? 'font-medium text-gray-700' : 'font-bold text-gray-900'}">${esc(n.title)}</span>${n.read ? '' : '<span class="w-2 h-2 bg-rose-500 rounded-full shrink-0"></span>'}</span><span class="block text-xs text-gray-500 mt-0.5 leading-snug">${esc(n.desc)}</span><span class="block text-[10px] text-gray-400 mt-1">${waktuRel(n.t)}</span></span></button>`).join('') || '<p class="py-8 text-center text-sm text-gray-400">Tidak ada notifikasi.</p>';
 }
 function toggleNotifPanel(e) { e.stopPropagation(); $('notif-panel').classList.toggle('hidden'); }
-function markAllNotifRead() { myNotifs().forEach(n => n.read = true); save(); renderNotifications(); }
-function openNotification(id) {
-    const n = db.notifications.find(x => x.id === id); if (!n) return;
-    n.read = true; save(); $('notif-panel').classList.add('hidden'); if (n.view && VIEWS.includes(n.view)) switchView(n.view); else renderNotifications();
+async function markAllNotifRead() {
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.markNotificationsRead(myNotifs());
+            await refreshUserCloudData();
+        } catch (error) { showToast(error.message, 'error'); }
+        return;
+    }
+    myNotifs().forEach(n => n.read = true); save(); renderNotifications();
+}
+async function openNotification(id) {
+    const n = db.notifications.find(x => String(x.id) === String(id)); if (!n) return;
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.markNotificationsRead([n]);
+            n.read = true;
+        } catch (error) {
+            showToast(error.message, 'error');
+            return;
+        }
+    } else {
+        n.read = true; save();
+    }
+    $('notif-panel').classList.add('hidden'); if (n.view && VIEWS.includes(n.view)) switchView(n.view); else renderNotifications();
 }

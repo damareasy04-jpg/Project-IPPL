@@ -24,6 +24,9 @@ const loanDecisionWorkflow = adminSource.slice(loanOkStart, loanOutStart);
 const pendingReturnStart = adminSource.indexOf('const hasPendingReturn =');
 const pendingReturnEnd = adminSource.indexOf(';', pendingReturnStart) + 1;
 const pendingReturnWorkflow = adminSource.slice(pendingReturnStart, pendingReturnEnd);
+const bookingStart = adminSource.indexOf('function bkSet(');
+const bookingEnd = adminSource.indexOf('// ================= DENDA & SANKSI =================', bookingStart);
+const bookingWorkflow = adminSource.slice(bookingStart, bookingEnd);
 
 function createContext(issue, asset) {
     const context = vm.createContext({
@@ -35,7 +38,8 @@ function createContext(issue, asset) {
         notifyUser: () => {},
         log: () => {},
         save: () => {},
-        render: () => {}
+        render: () => {},
+        window: { kompasBackend: { isConfigured: false } }
     });
     context.formData = null;
     context.formModal = (title, fields, callback) => {
@@ -45,8 +49,8 @@ function createContext(issue, asset) {
     return context;
 }
 
-function callForm(context, values) {
-    context.formData.callback(values);
+async function callForm(context, values) {
+    return context.formData.callback(values);
 }
 
 function createLoanDecisionContext() {
@@ -71,6 +75,42 @@ function createLoanDecisionContext() {
         formModal: (title, fields, callback) => { context.formData = { title, fields, callback }; }
     });
     vm.runInContext(setLoanStatusWorkflow + loanDecisionWorkflow, context);
+    return context;
+}
+
+function createCloudBookingContext(updateBooking) {
+    const booking = {
+        id: 'BKG-TEST',
+        nim: '198020261001',
+        ruang: 'Lab Uji',
+        tglMulai: '2099-01-05',
+        status: 'Menunggu Persetujuan',
+        details: {}
+    };
+    const context = vm.createContext({
+        db: { bookings: [booking], policy: { kapasitas: {} } },
+        ui: {},
+        me: () => ({ name: 'Admin Uji' }),
+        window: { kompasBackend: { isConfigured: true, updateBooking } },
+        formModal: (title, fields, callback) => { context.formData = { callback }; },
+        confirm: () => true,
+        showToast: message => { context.toast = message; },
+        refreshCloudAdminData: async () => {
+            context.refreshed = true;
+            context.db.bookings[0].status = 'Ditolak';
+        },
+        bookingHasEnded: () => false,
+        adminUserEligibility: () => '',
+        isAdminWorkday: () => true,
+        adminWorkingDays: () => 1,
+        bookingDateRangesOverlap: () => false,
+        todayISO: () => '2099-01-01',
+        render: () => {},
+        notifyUser: () => {},
+        log: () => {},
+        save: () => {}
+    });
+    vm.runInContext(bookingWorkflow, context);
     return context;
 }
 
@@ -129,31 +169,53 @@ test('admin rejection records a reason and notifies the user', () => {
     assert.match(context.notification[2], /Jadwal alat tidak tersedia/);
 });
 
-test('repair reports track partial unit recovery and close only when all units are restored', () => {
+test('admin booking decisions persist online and leave stale state unchanged on failure', async () => {
+    let updateArguments;
+    const context = createCloudBookingContext(async (...args) => { updateArguments = args; });
+    vm.runInContext("bkSet('BKG-TEST', 'Ditolak')", context);
+    await context.formData.callback({ alasan: 'Ruangan tidak tersedia' });
+
+    assert.deepEqual(JSON.parse(JSON.stringify(updateArguments)), ['BKG-TEST', {
+        status: 'Ditolak',
+        rejection_reason: 'Ruangan tidak tersedia',
+        details: {}
+    }, 'Menunggu Persetujuan']);
+    assert.equal(context.refreshed, true);
+    assert.equal(context.db.bookings[0].status, 'Ditolak');
+
+    const failed = createCloudBookingContext(async () => { throw new Error('offline'); });
+    vm.runInContext("bkSet('BKG-TEST', 'Ditolak')", failed);
+    const result = await failed.formData.callback({ alasan: 'Ruangan tidak tersedia' });
+    assert.equal(result, false);
+    assert.equal(failed.db.bookings[0].status, 'Menunggu Persetujuan');
+    assert.equal(failed.toast, 'offline');
+});
+
+test('repair reports track partial unit recovery and close only when all units are restored', async () => {
     const context = createContext({
         id: 'ISSUE-REPAIR', toolId: 'ASSET-1', toolName: 'Alat Uji', jenis: 'Rusak Fisik',
         jumlah: 2, tahap: 1, riwayat: []
     }, { id: 'ASSET-1', total: 5, rusak: 0, hilang: 0, servis: 0 });
 
     vm.runInContext("issueNext('ISSUE-REPAIR')", context);
-    callForm(context, { catatan: 'Mulai perbaikan' });
+    await callForm(context, { catatan: 'Mulai perbaikan' });
     assert.equal(context.db.assets[0].rusak, 2);
 
     vm.runInContext("issueNext('ISSUE-REPAIR')", context);
-    callForm(context, { jumlahPulih: 1, biaya: 200, catatan: 'Satu unit pulih' });
+    await callForm(context, { jumlahPulih: 1, biaya: 200, catatan: 'Satu unit pulih' });
     assert.equal(context.db.laporan[0].tahap, 2);
     assert.equal(context.db.laporan[0].jumlahDipulihkan, 1);
     assert.equal(context.db.assets[0].rusak, 1);
 
     vm.runInContext("issueNext('ISSUE-REPAIR')", context);
-    callForm(context, { jumlahPulih: 1, biaya: 100, catatan: 'Unit kedua pulih' });
+    await callForm(context, { jumlahPulih: 1, biaya: 100, catatan: 'Unit kedua pulih' });
     assert.equal(context.db.laporan[0].tahap, 3);
     assert.equal(context.db.laporan[0].jumlahDipulihkan, 2);
     assert.equal(context.db.assets[0].rusak, 0);
     assert.equal(context.db.assets[0].servis, 300);
 });
 
-test('lost-item reports record exact replacement or compensation before closure', () => {
+test('lost-item reports record exact replacement or compensation before closure', async () => {
     for (const method of ['Penggantian unit setara', 'Kompensasi / penyelesaian administratif']) {
         const context = createContext({
             id: `ISSUE-${method}`, toolId: 'ASSET-1', toolName: 'Alat Uji',
@@ -161,11 +223,11 @@ test('lost-item reports record exact replacement or compensation before closure'
         }, { id: 'ASSET-1', total: 5, rusak: 0, hilang: 0, servis: 0 });
 
         vm.runInContext(`issueNext('ISSUE-${method}')`, context);
-        callForm(context, { catatan: 'Ditinjau' });
+        await callForm(context, { catatan: 'Ditinjau' });
         assert.equal(context.db.assets[0].hilang, 2);
 
         vm.runInContext(`issueNext('ISSUE-${method}')`, context);
-        callForm(context, { metodePenyelesaian: method, jumlahPenyelesaian: 2, catatan: 'Penyelesaian dicatat' });
+        await callForm(context, { metodePenyelesaian: method, jumlahPenyelesaian: 2, catatan: 'Penyelesaian dicatat' });
         assert.equal(context.db.laporan[0].tahap, 3);
         assert.equal(context.db.laporan[0].penyelesaian.metode, method);
         assert.equal(context.db.laporan[0].penyelesaian.jumlah, 2);
@@ -174,7 +236,7 @@ test('lost-item reports record exact replacement or compensation before closure'
     }
 });
 
-test('rejected payment proof returns to unpaid status and stores the reason for resubmission', () => {
+test('rejected payment proof returns to unpaid status and stores the reason for resubmission', async () => {
     const context = vm.createContext({
         db: { fines: [{
             id: 'FINE-1', nim: '12345678', status: 'Menunggu Verifikasi',
@@ -185,7 +247,8 @@ test('rejected payment proof returns to unpaid status and stores the reason for 
         notifyUser: (...args) => { context.notification = args; },
         log: () => {},
         save: () => {},
-        render: () => {}
+        render: () => {},
+        window: { kompasBackend: { isConfigured: false } }
     });
     context.formData = null;
     context.formModal = (title, fields, callback) => {
@@ -194,7 +257,7 @@ test('rejected payment proof returns to unpaid status and stores the reason for 
     vm.runInContext(fineRejectWorkflow, context, { filename: 'Admin/Admin.js fine rejection workflow' });
 
     vm.runInContext("fineReject('FINE-1')", context);
-    const rejected = context.formData.callback({ alasan: 'Bukti tidak terbaca' });
+    const rejected = await context.formData.callback({ alasan: 'Bukti tidak terbaca' });
 
     assert.equal(rejected, undefined);
     assert.equal(context.db.fines[0].status, 'Belum Dibayar');
