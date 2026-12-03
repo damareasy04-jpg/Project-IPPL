@@ -350,9 +350,15 @@ function go(v) {
     $('page-title').innerText = MENU.find(m => m[0] === v)[2];
     $('content').innerHTML = V[v]();
     $('content').scrollTop = 0;
+    toggleSidebar(false);
     renderAdminNotificationBadge();
 }
 const render = () => go(ui.v);
+function toggleSidebar(force) {
+    const open = force ?? $('sidebar').classList.contains('-translate-x-full');
+    $('sidebar').classList.toggle('-translate-x-full', !open);
+    $('sidebar-overlay').classList.toggle('hidden', !open);
+}
 function adminActionItems() {
     const items = [
         { count: db.users.filter(user => user.status === 'Menunggu Verifikasi').length, title: 'Akun menunggu verifikasi', view: 'users', icon: 'fa-user-check', description: 'Tinjau dan aktifkan akun baru.' },
