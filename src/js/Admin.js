@@ -281,13 +281,69 @@ function refreshSharedDatabase() {
     if (!db) return;
     render();
 }
-window.addEventListener('focus', refreshSharedDatabase);
-document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshSharedDatabase();
+async function refreshCloudAdminData() {
+    if (!window.kompasBackend?.isConfigured) return;
+    try {
+        const [assets, loans] = await Promise.all([
+            window.kompasBackend.loadAssets(),
+            window.kompasBackend.loadLoans()
+        ]);
+        if (assets.length) db.assets = assets;
+        db.loans = loans;
+        if (['dashboard', 'loans'].includes(ui.v)) render();
+    } catch (error) {
+        showToast(`Gagal memperbarui data Supabase: ${error.message}`, 'error');
+    }
+}
+window.addEventListener('focus', () => {
+    refreshSharedDatabase();
+    refreshCloudAdminData();
 });
-setInterval(refreshSharedDatabase, 2000);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+        refreshSharedDatabase();
+        refreshCloudAdminData();
+    }
+});
+setInterval(() => {
+    refreshSharedDatabase();
+    if (!document.hidden) refreshCloudAdminData();
+}, 10000);
 
-function checkSession() {
+function mergeAuthenticatedAdmin(profile) {
+    let user = db.users.find(entry => entry.nim === profile.nim);
+    if (!user) {
+        user = profile;
+        db.users.push(user);
+    } else {
+        Object.assign(user, profile);
+    }
+    return user;
+}
+async function checkSession() {
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            const profile = await window.kompasBackend.getProfile();
+            if (!profile || profile.role !== 'Admin' || profile.status !== 'Aktif') {
+                sessionStorage.removeItem(SES);
+                window.location.replace('index.html');
+                return;
+            }
+            mergeAuthenticatedAdmin(profile);
+            sessionStorage.setItem(SES, JSON.stringify({ name: profile.name, nim: profile.nim }));
+            const assets = await window.kompasBackend.loadAssets(db.assets, true);
+            db.assets = assets;
+            db.loans = await window.kompasBackend.loadLoans();
+            $('view-login').classList.add('hidden');
+            $('app-layout').classList.remove('hidden');
+        } catch (error) {
+            $('view-login').classList.remove('hidden');
+            $('app-layout').classList.add('hidden');
+            $('view-login').querySelector('h2').textContent = 'Koneksi Supabase gagal';
+            $('view-login').querySelector('p').textContent = error.message;
+            return;
+        }
+    } else {
     const a = loadAdminSession();
     const user = a && db.users.find(x => x.nim === a.nim && x.role === 'Admin' && x.status === 'Aktif');
     if (a && !user) sessionStorage.removeItem(SES);
@@ -296,6 +352,12 @@ function checkSession() {
     $('app-layout').classList.toggle('hidden', !user);
     $('user-display-name').innerText = user.name;
     $('user-avatar').innerText = user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+    }
+    const activeProfile = window.kompasBackend?.isConfigured
+        ? db.users.find(user => user.nim === loadAdminSession()?.nim)
+        : me();
+    $('user-display-name').innerText = activeProfile.name;
+    $('user-avatar').innerText = activeProfile.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
     $('nav-menu').innerHTML = MENU.map(m => `<button id="nav-${m[0]}" onclick="go('${m[0]}')" class="nav-btn"><i class="fas ${m[1]} w-5"></i> ${m[2]}</button>`).join('');
     if (!adminNotificationListenersReady) {
         document.addEventListener('click', closeAdminNotificationsOnOutsideClick);
@@ -304,7 +366,19 @@ function checkSession() {
     }
     go('dashboard');
 }
-function handleLogout() { log('Logout admin'); sessionStorage.removeItem(SES); checkSession(); }
+async function handleLogout() {
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.signOut();
+        } catch (error) {
+            return showToast(`Gagal keluar: ${error.message}`, 'error');
+        }
+    } else {
+        log('Logout admin');
+    }
+    sessionStorage.removeItem(SES);
+    window.location.replace('index.html');
+}
 
 // ================= UI UMUM =================
 function showToast(msg, type = 'success') {
@@ -331,7 +405,7 @@ const readFields = fields => { const o = {}; fields.forEach(f => { const el = $(
 function formModal(title, fields, cb, ok = 'Simpan') {
     $('modal-title').innerText = title;
     $('modal-body').innerHTML = `<form id="gform" class="space-y-3">${fields.map(fieldHtml).join('')}<div class="flex gap-3 pt-2"><button type="button" onclick="closeModal()" class="btn btn-gray flex-1">Batal</button><button class="btn btn-teal flex-1">${ok}</button></div></form>`;
-    $('gform').onsubmit = e => { e.preventDefault(); if (cb(readFields(fields)) !== false) closeModal(); };
+    $('gform').onsubmit = async e => { e.preventDefault(); if (await cb(readFields(fields)) !== false) closeModal(); };
     $('modal').classList.remove('hidden');
 }
 function csv(name, rows) {
@@ -1065,7 +1139,9 @@ V.loans = () => {
         const attachment = loan.suratLampiran;
         const attachmentTypeAllowed = attachment && (/^image\/(jpeg|png|gif|webp)$/.test(attachment.type)
             || ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(attachment.type));
-        const attachmentLink = attachmentTypeAllowed && typeof attachment.data === 'string'
+        const attachmentLink = loan.attachmentUrl
+            ? `<br><a href="${esc(loan.attachmentUrl)}" target="_blank" rel="noopener" class="text-xs text-teal-700 underline">Unduh surat pengantar: ${esc(loan.surat)}</a>`
+            : attachmentTypeAllowed && typeof attachment.data === 'string'
             && attachment.data.startsWith(`data:${attachment.type};base64,`)
             && /^data:[^;]+;base64,[A-Za-z0-9+/=]+$/.test(attachment.data)
             ? `<br><a href="${esc(attachment.data)}" download="${esc(attachment.name || loan.surat || 'surat-pengantar')}" class="text-xs text-teal-700 underline">Unduh surat pengantar: ${esc(attachment.name || loan.surat)}</a>`
@@ -1088,7 +1164,7 @@ function newPickupCode() {
     } while (db.loans.some(loan => loan.kode === code));
     return code;
 }
-function loanOk(id) {
+async function loanOk(id) {
     const loan = db.loans.find(item => item.id === id);
     if (!loan) return;
     if (loan.status !== 'Menunggu Persetujuan') return showToast('Pengajuan ini tidak lagi menunggu persetujuan.', 'error');
@@ -1104,6 +1180,16 @@ function loanOk(id) {
         if (available < item.qty) return showToast(`Stok ${item.nama} tidak cukup (tersedia ${available}).`, 'error');
     }
     loan.kode ||= newPickupCode();
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.updateLoan(id, {
+                status: 'Siap Diambil',
+                pickup_code: loan.kode
+            }, 'Menunggu Persetujuan');
+        } catch (error) {
+            return showToast(error.message, 'error');
+        }
+    }
     setLoanStatus(loan, 'Siap Diambil');
     notifyUser(loan.nim, 'Peminjaman disetujui', `Pengajuan ${id} disetujui. Ambil alat pada ${loan.tglAmbil} pukul ${loan.jamAmbil}.`, 'pengembalian', 'fa-circle-check', 'text-green-600 bg-green-50');
     log(`Setujui peminjaman ${id}`); save(); render(); showToast('Pengajuan disetujui.');
@@ -1111,10 +1197,21 @@ function loanOk(id) {
 function loanNo(id) {
     const pending = db.loans.find(item => item.id === id);
     if (!pending || pending.status !== 'Menunggu Persetujuan') return showToast('Pengajuan ini tidak lagi menunggu keputusan.', 'error');
-    formModal('Tolak ' + id, [{ k: 'alasan', l: 'Alasan penolakan', type: 'textarea' }], o => {
+    formModal('Tolak ' + id, [{ k: 'alasan', l: 'Alasan penolakan', type: 'textarea' }], async o => {
         const loan = db.loans.find(item => item.id === id);
         if (!loan || loan.status !== 'Menunggu Persetujuan') return showToast('Pengajuan ini tidak lagi menunggu keputusan.', 'error'), false;
         if (!o.alasan) return showToast('Alasan penolakan wajib diisi.', 'error'), false;
+        if (window.kompasBackend?.isConfigured) {
+            try {
+                await window.kompasBackend.updateLoan(id, {
+                    status: 'Ditolak',
+                    rejection_reason: o.alasan
+                }, 'Menunggu Persetujuan');
+            } catch (error) {
+                showToast(error.message, 'error');
+                return false;
+            }
+        }
         loan.alasan = o.alasan; setLoanStatus(loan, 'Ditolak', o.alasan);
         notifyUser(loan.nim, 'Peminjaman ditolak', `Pengajuan ${id} ditolak: ${o.alasan}`, 'laporan', 'fa-circle-xmark', 'text-rose-600 bg-rose-50');
         log(`Tolak peminjaman ${id}`); save(); render();
@@ -1123,7 +1220,7 @@ function loanNo(id) {
 function loanOut(id) {
     const loan = db.loans.find(item => item.id === id);
     if (!loan || loan.status !== 'Siap Diambil') return showToast('Peminjaman ini tidak lagi siap diserahkan.', 'error');
-    formModal('Serah Terima ' + id, [{ k: 'kondisi', l: 'Kondisi alat saat diserahkan', opts: ['Baik', 'Ada catatan'] }, { k: 'cat', l: 'Catatan / kelengkapan', type: 'textarea', req: false }], o => {
+    formModal('Serah Terima ' + id, [{ k: 'kondisi', l: 'Kondisi alat saat diserahkan', opts: ['Baik', 'Ada catatan'] }, { k: 'cat', l: 'Catatan / kelengkapan', type: 'textarea', req: false }], async o => {
         if (loan.status !== 'Siap Diambil') return showToast('Peminjaman ini tidak lagi siap diserahkan.', 'error'), false;
         const eligibilityError = adminUserEligibility(loan.nim);
         if (eligibilityError) return showToast(eligibilityError, 'error'), false;
@@ -1131,6 +1228,14 @@ function loanOut(id) {
             const asset = asetOf(item.toolId), available = loanAvailability(item.toolId, loan.id);
             if (asset.dihapus || available < item.qty)
                 return showToast(`Aset ${item.nama} tidak lagi tersedia untuk diserahkan.`, 'error'), false;
+        }
+        if (window.kompasBackend?.isConfigured) {
+            try {
+                await window.kompasBackend.updateLoan(id, { status: 'Dipinjam' }, 'Siap Diambil');
+            } catch (error) {
+                showToast(error.message, 'error');
+                return false;
+            }
         }
         loan.out = o; setLoanStatus(loan, 'Dipinjam', o.cat);
         notifyUser(loan.nim, 'Alat sudah diserahkan', `${itemNames(loan)} diserahkan. Batas kembali ${loan.tglKembali} pukul ${loan.jamKembali}.`, 'pengembalian', 'fa-box-open', 'text-teal-600 bg-teal-50');

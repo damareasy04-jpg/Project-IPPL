@@ -18,30 +18,106 @@ function initializeUserApp() {
             $('notif-panel').classList.add('hidden');
         }
     });
+    if (window.kompasBackend?.isConfigured && new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery') {
+        toggleAuthMode('forgot');
+        passwordResetNim = 'supabase';
+        $('forgot-account-fields').classList.add('hidden');
+        $('forgot-new-password-fields').classList.remove('hidden');
+        $('forgot-name').required = false;
+        $('forgot-email').required = false;
+        $('forgot-new-password').required = true;
+        $('forgot-confirm-password').required = true;
+        $('forgot-submit-button').textContent = 'Simpan Kata Sandi Baru';
+        $('forgot-new-password').focus();
+        return;
+    }
     checkSession();
 }
 window.onDBChange = () => {
     if (!me) return;
+    if (window.kompasBackend?.isConfigured) return refreshUserCloudData();
     me = getUser(me.nim);
     if (!me || ['Nonaktif', 'Blacklist'].includes(me.status)) return handleLogout();
     renderAll();
 };
+async function refreshUserCloudData() {
+    if (!me || !window.kompasBackend?.isConfigured || document.hidden) return;
+    try {
+        const [assets, loans] = await Promise.all([
+            window.kompasBackend.loadAssets(),
+            window.kompasBackend.loadLoans()
+        ]);
+        db.assets = assets;
+        db.loans = loans;
+        renderAll();
+    } catch (error) {
+        showToast(`Gagal memperbarui data online: ${error.message}`, 'error');
+    }
+}
+window.addEventListener('focus', refreshUserCloudData);
+setInterval(refreshUserCloudData, 15000);
 
 // ================= AUTH =================
-function checkSession() {
-    sync();
-    let nim = sessionStorage.getItem(SES_U);
-    if (!nim) {
-        nim = localStorage.getItem(SES_U);
-        if (nim) {
-            sessionStorage.setItem(SES_U, nim);
-            localStorage.removeItem(SES_U);
-        }
+function saveAuthenticatedProfile(profile) {
+    let user = getUser(profile.nim);
+    if (!user) {
+        user = profile;
+        db.users.push(user);
+    } else {
+        Object.assign(user, profile);
     }
-    me = nim ? getUser(nim) : null;
-    if (me && (me.role === 'Admin' || ['Nonaktif', 'Blacklist'].includes(me.status))) { sessionStorage.removeItem(SES_U); me = null; }
-    $('view-login').classList.toggle('hidden', !!me);
-    $('app-layout').classList.toggle('hidden', !me);
+    return user;
+}
+async function checkSession() {
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            const profile = await window.kompasBackend.getProfile();
+            if (profile?.role === 'Admin') {
+                window.location.replace('index.html?mode=admin');
+                return;
+            }
+            if (!profile || profile.status !== 'Aktif') {
+                if (profile) await window.kompasBackend.signOut();
+                me = null;
+                $('view-login').classList.remove('hidden');
+                $('app-layout').classList.add('hidden');
+                $('reg-prodi').innerHTML = db.master['Program Studi'].map(p => `<option>${esc(p)}</option>`).join('');
+                return;
+            }
+
+            me = saveAuthenticatedProfile(profile);
+            const [assets, loans] = await Promise.all([
+                window.kompasBackend.loadAssets(),
+                window.kompasBackend.loadLoans()
+            ]);
+            db.assets = assets;
+            db.loans = loans;
+            $('view-login').classList.add('hidden');
+            $('app-layout').classList.remove('hidden');
+        } catch (error) {
+            me = null;
+            $('view-login').classList.remove('hidden');
+            $('app-layout').classList.add('hidden');
+            $('reg-prodi').innerHTML = db.master['Program Studi'].map(p => `<option>${esc(p)}</option>`).join('');
+            showAuthAlert(`Gagal memuat data Supabase: ${error.message}`, 'error');
+            return;
+        }
+    } else {
+        sync();
+        let nim = sessionStorage.getItem(SES_U);
+        if (!nim) {
+            nim = localStorage.getItem(SES_U);
+            if (nim) {
+                sessionStorage.setItem(SES_U, nim);
+                localStorage.removeItem(SES_U);
+            }
+        }
+        me = nim ? getUser(nim) : null;
+        if (me && (me.role === 'Admin' || ['Nonaktif', 'Blacklist'].includes(me.status))) { sessionStorage.removeItem(SES_U); me = null; }
+        $('view-login').classList.toggle('hidden', !!me);
+        $('app-layout').classList.toggle('hidden', !me);
+    }
+
     $('reg-prodi').innerHTML = db.master['Program Studi'].map(p => `<option>${esc(p)}</option>`).join('');
     if (!me) return;
     $('user-avatar').textContent = $('profile-avatar').textContent = inisial(me.name);
@@ -63,9 +139,9 @@ function resetPasswordResetForm() {
     passwordResetNim = null;
     $('forgot-account-fields').classList.remove('hidden');
     $('forgot-new-password-fields').classList.add('hidden');
-    $('forgot-name').required = true;
+    $('forgot-name').required = !window.kompasBackend?.isConfigured;
     $('forgot-nim').required = false;
-    $('forgot-email').required = false;
+    $('forgot-email').required = !!window.kompasBackend?.isConfigured;
     $('forgot-new-password').required = false;
     $('forgot-confirm-password').required = false;
     $('forgot-submit-button').textContent = 'Lanjutkan';
@@ -81,8 +157,27 @@ function storeLoginSession(user) {
     sessionStorage.removeItem(SES_A);
     sessionStorage.setItem(SES_U, user.nim);
 }
-function handleLogin(e) {
+async function handleLogin(e) {
     e.preventDefault();
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            me = saveAuthenticatedProfile(await window.kompasBackend.signIn(
+                $('login-email').value,
+                $('login-password').value
+            ));
+        } catch (error) {
+            return showAuthAlert(error.message, 'error');
+        }
+        storeLoginSession(me);
+        showAuthAlert('Login berhasil! Memuat dashboard...', 'success');
+        if (me.role === 'Admin') {
+            setTimeout(() => window.location.replace('index.html?mode=admin'), 400);
+        } else {
+            ui.view = 'dashboard';
+            await checkSession();
+        }
+        return;
+    }
     const r = tryLogin($('login-email').value, $('login-password').value, 'shared');
     if (!r.ok) return showAuthAlert(r.msg, 'error');
     me = r.user;
@@ -95,18 +190,65 @@ function handleLogin(e) {
         ui.view = 'dashboard'; setTimeout(checkSession, 400);
     }
 }
-function handleRegister(e) {
+async function handleRegister(e) {
     e.preventDefault();
     const name = $('reg-name').value.trim(), nim = $('reg-nim').value.trim(), email = $('reg-email').value.trim().toLowerCase(), pw = $('reg-password').value;
     if (!/^[0-9]{8,20}$/.test(nim)) return showAuthAlert('NPM / NIP harus berupa angka (8 - 20 digit).', 'error');
-    if (db.users.some(u => u.nim === nim || u.email.toLowerCase() === email)) return showAuthAlert('NPM/NIP atau email sudah terdaftar.', 'error');
     const bad = cekSandiBaru(pw); if (bad) return showAuthAlert(bad, 'error');
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            const result = await window.kompasBackend.signUp({
+                name,
+                nim,
+                email,
+                password: pw,
+                programStudy: $('reg-prodi').value
+            });
+            e.target.reset();
+            toggleAuthMode('login');
+            showAuthAlert(result.needsEmailConfirmation
+                ? 'Pendaftaran diterima. Periksa email untuk mengonfirmasi akun sebelum masuk.'
+                : 'Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
+            if (!result.needsEmailConfirmation) await checkSession();
+        } catch (error) {
+            showAuthAlert(error.message, 'error');
+        }
+        return;
+    }
+    if (db.users.some(u => u.nim === nim || u.email.toLowerCase() === email)) return showAuthAlert('NPM/NIP atau email sudah terdaftar.', 'error');
     db.users.push({ nim, name, email, role: 'Mahasiswa', prodi: $('reg-prodi').value, status: 'Aktif', password: hashPw(pw, nim), hp: '', createdAt: todayISO() });
     log('Registrasi mandiri ' + nim); e.target.reset();
     toggleAuthMode('login'); showAuthAlert('Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
 }
-function handleForgotPassword(e) {
+async function handleForgotPassword(e) {
     e.preventDefault();
+    if (window.kompasBackend?.isConfigured && passwordResetNim !== 'supabase') {
+        const email = $('forgot-email').value.trim().toLowerCase();
+        if (!email) return showAuthAlert('Masukkan email akun untuk menerima tautan reset.', 'error');
+        try {
+            await window.kompasBackend.resetPassword(email);
+            showAuthAlert('Jika email terdaftar, tautan reset kata sandi telah dikirim.', 'success');
+        } catch (error) {
+            showAuthAlert(error.message, 'error');
+        }
+        return;
+    }
+    if (passwordResetNim === 'supabase') {
+        const password = $('forgot-new-password').value;
+        if (password !== $('forgot-confirm-password').value) return showAuthAlert('Konfirmasi kata sandi tidak cocok.', 'error');
+        const passwordError = cekSandiBaru(password);
+        if (passwordError) return showAuthAlert(passwordError, 'error');
+        try {
+            await window.kompasBackend.changePassword(password);
+            await window.kompasBackend.signOut();
+            resetPasswordResetForm();
+            toggleAuthMode('login');
+            showAuthAlert('Kata sandi berhasil diperbarui. Silakan masuk kembali.', 'success');
+        } catch (error) {
+            showAuthAlert(error.message, 'error');
+        }
+        return;
+    }
     if (!passwordResetNim) {
         const name = $('forgot-name').value.trim().toLowerCase();
         const nim = $('forgot-nim').value.trim();
@@ -167,7 +309,20 @@ function handleForgotPassword(e) {
     toggleAuthMode('login');
     showAuthAlert('Kata sandi berhasil diperbarui. Anda sekarang dapat masuk menggunakan kata sandi baru.', 'success');
 }
-function handleLogout() { if (me) log('Logout user'); sessionStorage.removeItem(SES_U); me = null; checkSession(); }
+async function handleLogout() {
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.signOut();
+        } catch (error) {
+            return showToast(`Gagal keluar: ${error.message}`, 'error');
+        }
+    }
+    if (me && !window.kompasBackend?.isConfigured) log('Logout user');
+    sessionStorage.removeItem(SES_U);
+    sessionStorage.removeItem(SES_A);
+    me = null;
+    await checkSession();
+}
 
 // ================= UI UMUM =================
 function showToast(msg, type = 'success') {
@@ -193,7 +348,8 @@ function switchView(v) {
         showToast('Pengajuan peminjaman alat hanya dapat dilakukan oleh mahasiswa.', 'error');
         v = 'catalog';
     }
-    ui.view = v; sync();
+    ui.view = v;
+    if (!window.kompasBackend?.isConfigured) sync();
     VIEWS.forEach(x => { $('view-' + x)?.classList.add('hidden'); $('nav-' + x)?.classList.remove('active', 'bg-gray-800', 'text-white'); });
     $('view-' + v).classList.remove('hidden'); $('nav-' + v)?.classList.add('active', 'bg-gray-800', 'text-white');
     $('page-title').textContent = TITLES[v];
@@ -201,7 +357,8 @@ function switchView(v) {
     renderAll();
 }
 function renderAll() {
-    sync(); me = getUser(me.nim);
+    if (!window.kompasBackend?.isConfigured) sync();
+    me = getUser(me.nim);
     $('user-display-name').textContent = $('profile-name').textContent = me.name;
     $('user-status').textContent = me.role; $('profile-prodi').textContent = `${me.role} - ${me.prodi}`;
     $('profile-email').textContent = me.email; $('profile-nim').textContent = 'NIM/NIP: ' + me.nim;
@@ -337,7 +494,7 @@ async function handlePeminjamanSubmit(e) {
         tglAmbil: $('pinjam-tgl-pinjam').value, jamAmbil: $('pinjam-jam-pinjam').value, tglKembali: $('pinjam-tgl-kembali').value, jamKembali: $('pinjam-jam-kembali').value
     };
     const err = cekPengajuan(o); if (err) return showToast(err, 'error');
-    if (f) {
+    if (f && !window.kompasBackend?.isConfigured) {
         try { o.suratLampiran = await readLoanAttachment(f); }
         catch (error) { return showToast(error.message, 'error'); }
     }
@@ -356,6 +513,31 @@ async function handlePeminjamanSubmit(e) {
         'Pengajuan akan berstatus Menunggu Persetujuan sampai ditinjau Admin. Lanjutkan?'
     ].join('\n');
     if (!window.confirm(ringkasan)) return;
+    if (window.kompasBackend?.isConfigured) {
+        let attachmentPath = null;
+        try {
+            if (f) attachmentPath = await window.kompasBackend.uploadLoanAttachment(f);
+            const created = await window.kompasBackend.createLoanRequest({
+                ...o,
+                attachmentPath
+            });
+            db.loans = await window.kompasBackend.loadLoans();
+            loanRequest.items = [];
+            e.target.reset();
+            showToast(`Pengajuan ${created?.reference_code || 'baru'} terkirim. Pantau statusnya di menu Peminjaman Saya.`);
+            switchView('pengembalian');
+        } catch (error) {
+            if (attachmentPath) {
+                try {
+                    await window.kompasBackend.deleteLoanAttachment(attachmentPath);
+                } catch (cleanupError) {
+                    return showToast(`${error.message} Lampiran sementara juga gagal dihapus: ${cleanupError.message}`, 'error');
+                }
+            }
+            showToast(error.message, 'error');
+        }
+        return;
+    }
     const l = buatLoan(o, ST.MENUNGGU);
     notify({ untuk: 'ADMIN', icon: 'fa-inbox', style: 'text-sky-600 bg-sky-50', title: 'Pengajuan peminjaman baru', desc: `${me.name} mengajukan ${loanNama(l)} (${l.id}).`, view: 'loans' });
     log(`Ajukan peminjaman ${l.id}`); loanRequest.items = []; e.target.reset(); save();
@@ -372,7 +554,7 @@ function renderPengembalian() {
         const btn = (t, fn, cls, dis = '') => `<button ${dis ? `disabled title="${esc(dis)}"` : ''} onclick="${fn}" class="px-3 py-1.5 ${cls} text-white text-xs rounded shadow-sm font-medium ${dis ? 'opacity-40 cursor-not-allowed' : ''}">${t}</button>`;
         let aksi = '';
         if (l.status === ST.MENUNGGU) aksi = `<span class="text-xs text-blue-600"><i class="fas fa-hourglass-half mr-1"></i> Admin sedang memeriksa. Anda masih dapat membatalkan sebelum alat diserahkan.</span>` + btn('Batalkan Pengajuan', `batalkanLoan('${l.id}')`, 'bg-rose-500 hover:bg-rose-600');
-        else if (l.status === ST.SIAP) aksi = `<div class="w-full rounded-lg border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900"><b>Langkah berikutnya:</b> datang ke ruang Admin pada ${fmtTgl(l.tglAmbil)} pukul ${l.jamAmbil}. Tunjukkan bukti dan kode pengambilan di bawah, lalu periksa kondisi serta kelengkapan alat saat serah terima.<br><b>Pembatalan:</b> masih bisa dilakukan hanya sebelum alat diserahkan.</div>` + btn('<i class="fas fa-receipt mr-1"></i> Lihat Bukti &amp; Kode', `bukaBukti('${l.id}')`, 'bg-navy hover:bg-gray-800') + btn('Batalkan Pengajuan', `batalkanLoan('${l.id}')`, 'bg-rose-500 hover:bg-rose-600');
+        else if (l.status === ST.SIAP) aksi = `<div class="w-full rounded-lg border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900"><b>Langkah berikutnya:</b> datang ke ruang Admin pada ${fmtTgl(l.tglAmbil)} pukul ${l.jamAmbil}. Tunjukkan bukti dan kode pengambilan di bawah, lalu periksa kondisi serta kelengkapan alat saat serah terima.<br><b>Pembatalan:</b> masih bisa dilakukan sebelum alat diserahkan.</div>` + btn('<i class="fas fa-receipt mr-1"></i> Lihat Bukti &amp; Kode', `bukaBukti('${l.id}')`, 'bg-navy hover:bg-gray-800') + btn('Batalkan Pengajuan', `batalkanLoan('${l.id}')`, 'bg-rose-500 hover:bg-rose-600');
         else aksi = l.items.filter(item => qtySisaItem(item) > 0).map(item => `<div class="w-full flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-2 text-xs"><span class="min-w-[140px] flex-1">${esc(item.nama)} — sisa ${qtySisaItem(item)} unit</span>${item.returnRequestedQty ? '<span class="font-semibold text-teal-700">Menunggu cek Admin</span>' : `<label class="text-gray-600">Jumlah<input id="return-qty-${esc(l.id)}-${esc(item.toolId)}" type="number" min="1" max="${qtySisaItem(item)}" step="1" value="${qtySisaItem(item)}" class="ml-1 w-16 rounded border px-2 py-1" aria-label="Jumlah ${esc(item.nama)} untuk dikembalikan"></label><button type="button" onclick="ajukanKembali('${esc(l.id)}','${esc(item.toolId)}')" class="rounded bg-teal-600 px-2 py-1 text-white font-semibold hover:bg-teal-700">Ajukan Kembali</button>`}</div>`).join('')
             + btn(l.buktiFoto ? 'Bukti Terunggah' : 'Upload Bukti', `openUploadBukti('${l.id}')`, l.buktiFoto ? 'bg-green-600 hover:bg-green-700' : 'bg-navy hover:bg-gray-800')
             ;
@@ -382,9 +564,16 @@ function renderPengembalian() {
         <td class="px-4 py-4">${badgeLoan(l.status)}${late ? infoDenda(l) : ''}</td><td class="px-4 py-4"><div class="flex flex-wrap gap-2 items-center">${aksi}</div></td></tr>`;
     }).join('') || kosong(4, 'Tidak ada alat yang sedang Anda pinjam atau ajukan saat ini.');
 }
-function batalkanLoan(id) {
+async function batalkanLoan(id) {
     const l = db.loans.find(x => x.id === id); if (!l || ![ST.MENUNGGU, ST.SIAP].includes(l.status)) return;
     if (!confirm(`Batalkan pengajuan ${id}? Pembatalan hanya dapat dilakukan sebelum alat diserahkan oleh Admin.`)) return;
+    if (window.kompasBackend?.isConfigured) {
+        try {
+            await window.kompasBackend.updateLoan(id, { status: ST.BATAL }, l.status);
+        } catch (error) {
+            return showToast(error.message, 'error');
+        }
+    }
     gantiStatusLoan(l, ST.BATAL, 'Dibatalkan peminjam');
     notify({ untuk: 'ADMIN', icon: 'fa-ban', style: 'text-gray-600 bg-gray-50', title: 'Pengajuan dibatalkan', desc: `${me.name} membatalkan ${id}.`, view: 'loans' });
     log('Batalkan pengajuan ' + id); save(); showToast('Pengajuan dibatalkan.'); renderAll();

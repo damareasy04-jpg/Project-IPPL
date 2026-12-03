@@ -17,7 +17,7 @@ const adminSessionWorkflow = adminSource.slice(adminSessionStart, adminSessionEn
 const setLoanStatusStart = adminSource.indexOf('function setLoanStatus(');
 const setLoanStatusEnd = adminSource.indexOf('\nconst hasPendingReturn', setLoanStatusStart);
 const setLoanStatusWorkflow = adminSource.slice(setLoanStatusStart, setLoanStatusEnd);
-const loanOkStart = adminSource.indexOf('function loanOk(');
+const loanOkStart = adminSource.indexOf('async function loanOk(');
 const loanNoStart = adminSource.indexOf('\nfunction loanNo(', loanOkStart);
 const loanOutStart = adminSource.indexOf('\nfunction loanOut(', loanNoStart);
 const loanDecisionWorkflow = adminSource.slice(loanOkStart, loanOutStart);
@@ -67,6 +67,7 @@ function createLoanDecisionContext() {
         save: () => { context.saved = true; },
         render: () => {},
         showToast: message => { context.toast = message; },
+        window: { kompasBackend: { isConfigured: false } },
         formModal: (title, fields, callback) => { context.formData = { title, fields, callback }; }
     });
     vm.runInContext(setLoanStatusWorkflow + loanDecisionWorkflow, context);

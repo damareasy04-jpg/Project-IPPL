@@ -5,9 +5,9 @@ KOMPAS Lab adalah prototipe aplikasi inventaris laboratorium berbasis HTML, CSS,
 ## Menjalankan aplikasi
 
 1. Buka folder proyek di Visual Studio Code.
-2. Jalankan server web lokal dari folder proyek, misalnya menggunakan ekstensi Live Server.
-3. Buka `index.html` melalui server lokal sebagai halaman login bersama dan aplikasi utama. Akun admin akan masuk ke panel admin, sedangkan akun pengguna akan masuk ke panel pengguna.
-4. Data contoh dibuat otomatis saat aplikasi pertama kali dibuka.
+2. Jalankan server web lokal dari folder proyek, misalnya menggunakan ekstensi Live Server, atau deploy folder ini sebagai situs statis.
+3. Buka `index.html`. Jika konfigurasi Supabase sudah diisi, login, pendaftaran, katalog aset, dan alur peminjaman memakai Supabase. Jika belum, aplikasi berjalan dalam mode demo lokal.
+4. Akun demo lokal hanya tersedia dalam mode tanpa konfigurasi Supabase.
 
 ## Struktur folder
 
@@ -19,9 +19,9 @@ KOMPAS Lab adalah prototipe aplikasi inventaris laboratorium berbasis HTML, CSS,
 
 ## Menggunakan akun User dan Admin
 
-Buka alamat aplikasi yang sama pada dua tab di browser yang sama. Masuk sebagai User di tab pertama dan Admin di tab kedua. Pengajuan peminjaman User akan muncul di menu **Peminjaman** Admin; Admin dapat menyetujui atau menolak dengan alasan, dan perubahan status akan terlihat kembali di akun User. Jangan mencampur alamat lokal (misalnya Live Server) dengan alamat GitHub Pages karena masing-masing memiliki penyimpanan browser yang berbeda.
+Untuk memakai akun sungguhan, siapkan project Supabase mengikuti [panduan Supabase](supabase/README.md), jalankan skrip SQL berurutan sampai nomor 21, deploy Edge Function login, dan tetapkan satu profil terverifikasi sebagai Admin. Pengajuan peminjaman yang dibuat pengguna akan muncul di menu **Peminjaman** Admin dan keputusan Admin tersimpan untuk dilihat pengguna di perangkat lain.
 
-Jangan gunakan server publik atau masukkan data pribadi ke aplikasi ini.
+Jangan masukkan data pribadi ke mode demo lokal. Sebelum memakai data nyata, pastikan konfigurasi Supabase, Auth, kebijakan RLS, dan akun Admin sudah diverifikasi.
 
 ## Fitur demo
 
@@ -36,10 +36,9 @@ node --test
 
 ## Batasan keamanan dan data
 
-- Data disimpan di `localStorage` browser, bukan database server. Data tidak tersinkron dengan browser atau perangkat lain dan dapat hilang ketika penyimpanan situs dibersihkan.
-- Login dan pemeriksaan peran berjalan di sisi browser. Data serta aturan dapat diubah melalui developer tools; mekanisme ini bukan kontrol akses yang aman.
-- Kata sandi di-hash di browser dengan SHA-256 deterministik, tanpa salt acak yang sesuai untuk penyimpanan kata sandi produksi.
-- Reset kata sandi hanya mencocokkan NPM/NIP dan email dari data lokal. Ini tidak membuktikan identitas pengguna dan tidak mengirim OTP atau email.
+- Mode demo tanpa konfigurasi Supabase menyimpan data di `localStorage`, yang tidak tersinkron antarperangkat.
+- Dengan Supabase, autentikasi dan data katalog/peminjaman tersimpan online. Booking ruangan, proses pengembalian, denda, laporan kendala, serta sebagian besar pengelolaan aset dan pengguna masih menggunakan penyimpanan lokal dan tidak tersinkron.
+- Akun demo lokal tidak otomatis dipindahkan ke Supabase; pengguna perlu mendaftar ulang dan aset lokal disalin satu kali oleh Admin jika tabel aset masih kosong.
 - 2FA, SSO, gateway email/WhatsApp, dan matriks hak akses belum diterapkan. Nilai matriks hak akses hanya merupakan referensi tampilan.
 - Backup hanya dibuat ketika tombol backup manual ditekan. Salinan di dalam aplikasi tetap berada di browser yang sama; unduh backup dan simpan secara terpisah.
 
