@@ -1,6 +1,6 @@
 # Supabase backend
 
-This folder contains the database migrations and Edge Functions for login by NPM/NIP or email, and Admin invitations.
+This folder contains the database migrations and Edge Functions for login by NPM/NIP or email, Admin invitations, and one-time demo Admin bootstrap.
 
 ## Frontend connection configuration
 
@@ -25,17 +25,25 @@ The migration intentionally does not grant direct client inserts to `loan_reques
    ```
 
    The functions use `SUPABASE_URL` and `SUPABASE_ANON_KEY`; Supabase provides these in the Edge Function environment. They also require `SUPABASE_SERVICE_ROLE_KEY` as an Edge Function secret. Set it with `supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...`; never put it in frontend files or commit it.
-5. For Vercel deployment, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel Project Settings and redeploy; the build generates `src/js/supabase-config.js` in `dist`. Do not add a service-role key to Vercel's frontend build variables.
-6. Create an account through the app and confirm its email if email confirmation is enabled. Promote the verified account to Admin from the SQL Editor:
+5. To create the fixed, email-confirmed demo Admin without sending a verification email, deploy `bootstrap-demo-admin` only for the initial setup:
+
+   ```powershell
+   supabase functions deploy bootstrap-demo-admin
+   ```
+
+   Set `SUPABASE_SERVICE_ROLE_KEY` and a private, random `BOOTSTRAP_ADMIN_SECRET` of at least 32 characters in the Supabase Edge Function secrets. Do not put either value in frontend code, the repository, or this chat. Invoke the function once from the Supabase Dashboard's Edge Function tester with the `x-bootstrap-secret` header and a JSON body containing a new password of at least 12 characters. The optional `nim` body field defaults to the local demo Admin NIM `198001012005`; use a different unused 8–20 digit NIM if that one is already taken. The function only creates `admin@uir.ac.id`, confirms its email, and sets its profile role to `Admin`. It rejects duplicate accounts and does not return or log the password.
+
+   After a successful invocation, remove the `BOOTSTRAP_ADMIN_SECRET` and delete or disable this bootstrap function. Keep normal account creation on the authenticated Admin invitation flow.
+6. For Vercel deployment, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel Project Settings and redeploy; the build generates `src/js/supabase-config.js` in `dist`. Do not add a service-role key to Vercel's frontend build variables.
+7. Create ordinary accounts through the app and confirm their email if email confirmation is enabled. Promote an existing verified account to Admin from the SQL Editor:
 
    ```sql
    update public.profiles
    set role = 'Admin'
    where nim = 'NPM_ATAU_NIP_YANG_SUDAH_DIVERIFIKASI';
    ```
-
-7. Sign in to the Admin panel and check the database has the assets and profiles you expect. Existing browser data is not automatically imported.
-8. Test with separate Admin and student accounts/devices: create a booking and loan, approve them in Admin, submit a return and a report, and verify statuses/notifications from the other account.
+8. Sign in to the Admin panel and check the database has the assets and profiles you expect. Existing browser data is not automatically imported.
+9. Test with separate Admin and student accounts/devices: create a booking and loan, approve them in Admin, submit a return and a report, and verify statuses/notifications from the other account.
 
 Never put `SUPABASE_SERVICE_ROLE_KEY` in browser code or commit it to the repository. Do not use demo accounts for real users. Existing accounts must be created or invited again; legacy browser data needs a separately reviewed import. The live project connection and SQL execution have not been verified from this repository.
 
