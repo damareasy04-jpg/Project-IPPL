@@ -45,6 +45,7 @@ create policy "bookings_cancel_own_pending" on public.bookings
 revoke update on public.profiles from authenticated;
 grant update (phone, nim, name, email, role, status, program_study, suspended_until, details, updated_at)
     on public.profiles to authenticated;
+grant select, update on public.profiles to service_role;
 
 grant select, update on public.loan_items to authenticated;
 grant select, insert, update on public.issue_reports to authenticated;

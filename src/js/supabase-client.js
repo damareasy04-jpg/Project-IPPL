@@ -6,6 +6,58 @@
     window.kompasSupabase = null;
     window.kompasBackend = Object.freeze({ isConfigured: false });
 
+    function authErrorMessage(error, action) {
+        const message = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : '';
+        const normalized = message.toLowerCase();
+        const code = typeof error?.code === 'string' ? error.code.toLowerCase() : '';
+
+        if (code === 'over_email_send_rate_limit' || normalized.includes('email rate limit exceeded')) {
+            if (action === 'reset') {
+                return 'Batas pengiriman email reset sementara tercapai. Jangan minta tautan berulang kali; tunggu sebelum mencoba lagi.';
+            }
+            return 'Batas pengiriman email sementara tercapai. Jangan daftar berulang kali. Periksa apakah akun sudah muncul di Authentication → Users, lalu tunggu atau minta Admin mengonfirmasi akun.';
+        }
+        if (code === 'email_not_confirmed' || normalized.includes('email not confirmed')) {
+            return 'Email belum dikonfirmasi. Buka tautan terbaru di email. Jika email tidak masuk, minta Admin mengonfirmasi akun di Supabase. Jangan daftar ulang.';
+        }
+        if (normalized.includes('invalid login credentials') || normalized.includes('invalid credentials')) {
+            return 'Email/NPM/NIP atau kata sandi tidak cocok.';
+        }
+        if (code === 'user_already_exists' || normalized.includes('already registered') || normalized.includes('already exists')) {
+            return 'Email atau NPM/NIP sudah terdaftar. Coba masuk atau gunakan fitur lupa kata sandi.';
+        }
+        if (normalized.includes('database error saving new user') || normalized.includes('duplicate key')) {
+            return 'Pendaftaran gagal saat menyiapkan profil. Pastikan NPM/NIP belum digunakan. Jika masih gagal, hubungi Admin.';
+        }
+        if (Number(error?.status) === 429 || code.includes('rate_limit') || normalized.includes('too many requests')) {
+            return 'Terlalu banyak percobaan dalam waktu singkat. Tunggu beberapa saat sebelum mencoba lagi.';
+        }
+        if (normalized.includes('failed to fetch') || normalized.includes('failed to send a request') || normalized.includes('network request failed')) {
+            return 'Tidak dapat terhubung ke layanan login. Periksa koneksi internet lalu coba lagi.';
+        }
+
+        if (message) return message;
+        if (action === 'signup') return 'Pendaftaran gagal. Coba lagi nanti.';
+        if (action === 'reset') return 'Permintaan reset kata sandi gagal. Coba lagi nanti.';
+        return 'Login gagal. Coba lagi nanti.';
+    }
+
+    async function edgeFunctionErrorMessage(error, action) {
+        const response = error?.context;
+        if (response && typeof response.clone === 'function') {
+            let payload;
+            try {
+                payload = await response.clone().json();
+            } catch (parseError) {
+                if (!(parseError instanceof SyntaxError)) throw parseError;
+            }
+            if (typeof payload?.error === 'string') {
+                return authErrorMessage({ ...payload, message: payload.error }, action);
+            }
+        }
+        return authErrorMessage(error, action);
+    }
+
     if (!url && !anonKey) {
         console.info('Supabase belum dikonfigurasi; aplikasi tetap berjalan dengan penyimpanan lokal.');
         return;
@@ -67,13 +119,13 @@
                 email: value.toLowerCase(),
                 password
             });
-            if (error) throw new Error(error.message);
+            if (error) throw new Error(authErrorMessage(error, 'login'));
         } else {
             const { data, error } = await client.functions.invoke('login-by-identifier', {
                 body: { identifier: value, password }
             });
-            if (error) throw new Error(error.message);
-            if (data?.error) throw new Error(data.error);
+            if (error) throw new Error(await edgeFunctionErrorMessage(error, 'login'));
+            if (data?.error) throw new Error(authErrorMessage(data, 'login'));
             if (!data?.access_token || !data?.refresh_token) {
                 throw new Error('Layanan login tidak mengembalikan sesi yang valid.');
             }
@@ -82,7 +134,7 @@
                 access_token: data.access_token,
                 refresh_token: data.refresh_token
             });
-            if (sessionError) throw new Error(sessionError.message);
+            if (sessionError) throw new Error(authErrorMessage(sessionError, 'login'));
         }
 
         const profile = await getProfile();
@@ -102,7 +154,7 @@
                 }
             }
         });
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(authErrorMessage(error, 'signup'));
         return { needsEmailConfirmation: !data.session };
     }
 
@@ -110,7 +162,7 @@
         const { error } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
             redirectTo: `${window.location.origin}${window.location.pathname}`
         });
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(authErrorMessage(error, 'reset'));
     }
 
     async function changePassword(password) {

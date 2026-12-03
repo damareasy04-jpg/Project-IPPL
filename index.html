@@ -93,11 +93,11 @@
                     <form onsubmit="handleLogin(event)" class="space-y-4">
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">NPM / NIP / Email</label>
-                            <input type="text" id="login-email" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="NPM/NIP atau Email">
+                            <input type="text" id="login-email" autocomplete="username" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="NPM/NIP atau Email">
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Kata Sandi</label>
-                            <input type="password" id="login-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="••••••••">
+                            <input type="password" id="login-password" autocomplete="current-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="••••••••">
                             <div class="text-right mt-1">
                                 <button type="button" onclick="toggleAuthMode('forgot')" class="text-xs text-teal-600 hover:underline font-medium">Lupa Kata Sandi?</button>
                             </div>
@@ -115,7 +115,7 @@
                 <div id="auth-form-register" class="hidden">
                     <div class="mb-6">
                         <h2 class="text-2xl font-bold text-gray-800">Daftar Akun Baru</h2>
-                        <p class="text-sm text-gray-500 mt-1">Akun dapat langsung digunakan setelah pendaftaran.</p>
+                        <p class="text-sm text-gray-500 mt-1">Jika konfirmasi email aktif, buka tautan di email sebelum masuk. Jangan kirim pendaftaran berulang kali jika email belum diterima.</p>
                     </div>
                     <form onsubmit="handleRegister(event)" class="space-y-4">
                         <div>
@@ -125,7 +125,7 @@
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-sm font-semibold text-gray-700 mb-1">NPM / NIP</label>
-                                <input type="text" id="reg-nim" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="198020...">
+                                <input type="text" id="reg-nim" inputmode="numeric" pattern="[0-9]{8,20}" minlength="8" maxlength="20" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="198020...">
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold text-gray-700 mb-1">Peran Pengguna</label>
@@ -140,11 +140,11 @@
 </div>
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Email</label>
-                            <input type="email" id="reg-email" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="nama@student.uir.ac.id">
+                            <input type="email" id="reg-email" autocomplete="email" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="nama@student.uir.ac.id">
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Kata Sandi</label>
-                            <input type="password" id="reg-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="">
+                            <input type="password" id="reg-password" autocomplete="new-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="">
                         </div>
                         <button type="submit" class="w-full bg-navy text-white font-bold rounded-lg py-3 hover:bg-gray-800 transition-colors shadow-md mt-2">
                             Daftarkan Akun

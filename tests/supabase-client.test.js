@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'supabase-client.js'), 'utf8');
 
-function createBackend(session) {
+function createBackend(session, authOverrides = {}, functionOverrides = {}) {
     let getUserCalls = 0;
     const profile = {
         id: 'auth-user',
@@ -30,7 +30,14 @@ function createBackend(session) {
             getUser: async () => {
                 getUserCalls += 1;
                 return { data: { user: { id: profile.id } }, error: null };
-            }
+            },
+            signInWithPassword: async () => ({ error: null }),
+            signUp: async () => ({ data: { session: {} }, error: null }),
+            ...authOverrides
+        },
+        functions: {
+            invoke: async () => ({ data: null, error: null }),
+            ...functionOverrides
         },
         from: () => query
     };
@@ -60,4 +67,55 @@ test('getProfile still loads the authenticated profile when a session exists', a
     assert.equal(profile.role, 'Mahasiswa');
     assert.equal(profile.fakultas, 'Fakultas Uji');
     assert.equal(getUserCalls(), 1);
+});
+
+test('signIn gives actionable guidance when email confirmation is pending', async () => {
+    const { backend } = createBackend(null, {
+        signInWithPassword: async () => ({ error: { code: 'email_not_confirmed', message: 'Email not confirmed' } })
+    });
+
+    await assert.rejects(
+        backend.signIn('uji@example.test', 'password'),
+        /Email belum dikonfirmasi/
+    );
+});
+
+test('signUp explains Supabase email rate limits in Indonesian', async () => {
+    const { backend } = createBackend(null, {
+        signUp: async () => ({ data: { session: null }, error: { message: 'email rate limit exceeded' } })
+    });
+
+    await assert.rejects(
+        backend.signUp({
+            name: 'Mahasiswa Uji',
+            nim: '198020261001',
+            email: 'uji@example.test',
+            password: 'strong-test-password',
+            programStudy: 'Teknik Uji'
+        }),
+        /Batas pengiriman email sementara tercapai/
+    );
+});
+
+test('NIM login surfaces a safe, actionable Edge Function error', async () => {
+    const { backend } = createBackend(null, {}, {
+        invoke: async () => ({
+            data: null,
+            error: {
+                message: 'Edge Function returned a non-2xx status code',
+                context: {
+                    clone: () => ({
+                        json: async () => ({
+                            error: 'NPM/NIP, email, atau kata sandi tidak cocok. Jika konfirmasi email aktif, pastikan email sudah dikonfirmasi.',
+                        })
+                    })
+                }
+            }
+        })
+    });
+
+    await assert.rejects(
+        backend.signIn('198020261001', 'password'),
+        /pastikan email sudah dikonfirmasi/
+    );
 });

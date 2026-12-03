@@ -154,6 +154,22 @@ function showAuthAlert(msg, type) {
     $('auth-alert-icon').className = `fas mr-2 ${type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`;
     $('auth-alert-msg').textContent = msg;
 }
+function beginAuthSubmit(form, pendingLabel) {
+    if (form.dataset.authPending === 'true') return null;
+    const button = form.querySelector('button[type="submit"]');
+    if (!button) throw new Error('Tombol kirim formulir autentikasi tidak ditemukan.');
+    const label = button.textContent;
+    form.dataset.authPending = 'true';
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = pendingLabel;
+    return () => {
+        form.dataset.authPending = 'false';
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent = label;
+    };
+}
 function toggleAuthMode(mode) {
     if (mode === 'forgot') resetPasswordResetForm();
     ['login', 'register', 'forgot'].forEach(m => $('auth-form-' + m).classList.toggle('hidden', m !== mode));
@@ -184,6 +200,8 @@ function storeLoginSession(user) {
 async function handleLogin(e) {
     e.preventDefault();
     if (window.kompasBackend?.isConfigured) {
+        const releaseSubmit = beginAuthSubmit(e.currentTarget, 'Memeriksa akun...');
+        if (!releaseSubmit) return;
         try {
             me = saveAuthenticatedProfile(await window.kompasBackend.signIn(
                 $('login-email').value,
@@ -191,6 +209,8 @@ async function handleLogin(e) {
             ));
         } catch (error) {
             return showAuthAlert(error.message, 'error');
+        } finally {
+            releaseSubmit();
         }
         storeLoginSession(me);
         showAuthAlert('Login berhasil! Memuat dashboard...', 'success');
@@ -217,9 +237,13 @@ async function handleLogin(e) {
 async function handleRegister(e) {
     e.preventDefault();
     const name = $('reg-name').value.trim(), nim = $('reg-nim').value.trim(), email = $('reg-email').value.trim().toLowerCase(), pw = $('reg-password').value;
+    if (!name) return showAuthAlert('Nama lengkap wajib diisi.', 'error');
     if (!/^[0-9]{8,20}$/.test(nim)) return showAuthAlert('NPM / NIP harus berupa angka (8 - 20 digit).', 'error');
     const bad = cekSandiBaru(pw); if (bad) return showAuthAlert(bad, 'error');
     if (window.kompasBackend?.isConfigured) {
+        const form = e.currentTarget;
+        const releaseSubmit = beginAuthSubmit(form, 'Mendaftarkan akun...');
+        if (!releaseSubmit) return;
         try {
             const result = await window.kompasBackend.signUp({
                 name,
@@ -236,6 +260,8 @@ async function handleRegister(e) {
             if (!result.needsEmailConfirmation) await checkSession();
         } catch (error) {
             showAuthAlert(error.message, 'error');
+        } finally {
+            releaseSubmit();
         }
         return;
     }

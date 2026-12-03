@@ -215,6 +215,7 @@ create policy "audit_events_admin_read" on public.audit_events
     using ((select public.is_admin()));
 
 grant select, update on public.profiles to authenticated;
+grant select, update on public.profiles to service_role;
 grant select, insert, update, delete on public.assets, public.rooms, public.app_policies to authenticated;
 grant select, update, delete on public.loan_requests, public.loan_items to authenticated;
 grant select, insert, update, delete on public.return_requests, public.return_items to authenticated;

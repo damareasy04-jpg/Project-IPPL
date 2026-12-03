@@ -5,6 +5,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+const invalidLoginMessage =
+  "NPM/NIP, email, atau kata sandi tidak cocok. Jika konfirmasi email aktif, pastikan email sudah dikonfirmasi.";
 
 function jsonResponse(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
@@ -63,7 +65,7 @@ Deno.serve(async (request) => {
     return jsonResponse(500, { error: "Login gagal diproses. Coba lagi nanti." });
   }
   if (!profile || profile.status !== "Aktif" || !["Mahasiswa", "Admin"].includes(profile.role)) {
-    return jsonResponse(401, { error: "NPM/NIP, email, atau kata sandi salah." });
+    return jsonResponse(401, { error: invalidLoginMessage });
   }
 
   const { data, error: authError } = await authClient.auth.signInWithPassword({
@@ -71,7 +73,7 @@ Deno.serve(async (request) => {
     password,
   });
   if (authError || !data.session) {
-    return jsonResponse(401, { error: "NPM/NIP, email, atau kata sandi salah." });
+    return jsonResponse(401, { error: invalidLoginMessage });
   }
 
   return jsonResponse(200, {
