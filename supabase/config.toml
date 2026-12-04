@@ -6,3 +6,9 @@ verify_jwt = false
 
 [functions.bootstrap-demo-admin]
 verify_jwt = false
+
+[functions.start-user-registration]
+verify_jwt = false
+
+[functions.complete-user-registration]
+verify_jwt = false

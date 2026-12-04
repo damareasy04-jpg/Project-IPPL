@@ -20,13 +20,14 @@ The migration intentionally does not grant direct client inserts to `loan_reques
 4. Deploy the Edge Functions:
 
    ```powershell
+   supabase link --project-ref <project-ref-from-SUPABASE_URL>
    supabase functions deploy login-by-identifier
    supabase functions deploy admin-invite-user
    supabase functions deploy start-user-registration --no-verify-jwt
    supabase functions deploy complete-user-registration --no-verify-jwt
    ```
 
-   The registration endpoints are intentionally callable before login; their encrypted verification token expires after 30 minutes. Set these Edge Function secrets in the Supabase Dashboard or CLI: `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (a sender verified in Resend), `REGISTRATION_TOKEN_SECRET` (at least 32 random bytes), and `REGISTRATION_APP_URL` (the deployed login page URL, such as `https://example.com/index.html`). Never put these secrets in frontend files, source control, or chat. Deploy the two registration functions with `--no-verify-jwt`; all other functions keep their existing JWT requirements. Since the endpoints can send email, keep the Resend key private and configure appropriate sending limits for the Resend account.
+   The project ref must match the Supabase URL generated into the Vercel frontend; linking to a different project will leave the deployed site unable to find the functions. The registration endpoints are intentionally callable before login; their encrypted verification token expires after 30 minutes. Set these Edge Function secrets in the same Supabase project through its Dashboard or CLI: `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (a sender verified in Resend), `REGISTRATION_TOKEN_SECRET` (at least 32 random bytes), and `REGISTRATION_APP_URL` (the deployed login page URL, such as `https://example.com/index.html`). Never put these secrets in frontend files, source control, or chat. Deploy the two registration functions with `--no-verify-jwt`; all other functions keep their existing JWT requirements. Since the endpoints can send email, keep the Resend key private and configure appropriate sending limits for the Resend account.
 5. To create the fixed, email-confirmed demo Admin without sending a verification email, deploy `bootstrap-demo-admin` only for the initial setup:
 
    ```powershell
