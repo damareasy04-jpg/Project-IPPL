@@ -84,84 +84,44 @@ test('signIn gives actionable guidance when email confirmation is pending', asyn
     );
 });
 
-test('signUp explains Supabase email rate limits in Indonesian', async () => {
-    const { backend } = createBackend(null, {
-        signUp: async () => ({ data: { session: null }, error: { message: 'email rate limit exceeded' } })
-    });
-
-    await assert.rejects(
-        backend.signUp({
-            name: 'Mahasiswa Uji',
-            nim: '198020261001',
-            email: 'uji@example.test',
-            password: 'strong-test-password',
-            programStudy: 'Teknik Uji'
-        }),
-        /Batas pengiriman email sementara tercapai/
-    );
-});
-
-test('signUp explains confirmation email delivery failures and warns against duplicate registration', async () => {
-    const { backend } = createBackend(null, {
-        signUp: async () => ({ data: { session: null }, error: { message: 'Error sending confirmation email' } })
-    });
-
-    await assert.rejects(
-        backend.signUp({
-            name: 'Mahasiswa Uji',
-            nim: '198020261001',
-            email: 'uji@example.test',
-            password: 'strong-test-password',
-            programStudy: 'Teknik Uji'
-        }),
-        error => error.message.includes('Akun Auth mungkin menunggu konfirmasi')
-            && error.message.includes('memeriksa Authentication')
-            && error.message.toLowerCase().includes('jangan daftar ulang')
-    );
-});
-
-test('signUp sends confirmation links back to the app URL where registration started', async () => {
-    let signupOptions;
-    const { backend } = createBackend(null, {
-        signUp: async ({ options }) => {
-            signupOptions = options;
-            return { data: { session: null }, error: null };
+test('startRegistration sends details to the pre-verification Edge Function', async () => {
+    let invocation;
+    const { backend } = createBackend(null, {}, {
+        invoke: async (name, options) => {
+            invocation = { name, options };
+            return { data: { sent: true, message: 'Akun belum dibuat.' }, error: null };
         }
     });
 
-    const result = await backend.signUp({
-        name: 'Mahasiswa Uji',
+    const result = await backend.startRegistration({
+        name: '  Mahasiswa Uji ',
         nim: '198020261001',
-        email: 'uji@example.test',
-        password: 'strong-test-password',
+        email: ' UJI@example.test ',
         programStudy: 'Teknik Uji'
     });
 
-    assert.equal(signupOptions.emailRedirectTo, 'https://app.example.test/index.html?email_verified=1');
-    assert.equal(result.needsEmailConfirmation, true);
+    assert.equal(invocation.name, 'start-user-registration');
+    assert.equal(invocation.options.body.name, 'Mahasiswa Uji');
+    assert.equal(invocation.options.body.nim, '198020261001');
+    assert.equal(invocation.options.body.email, 'uji@example.test');
+    assert.equal(invocation.options.body.programStudy, 'Teknik Uji');
+    assert.equal(result.message, 'Akun belum dibuat.');
 });
 
-test('signUp rejects Supabase projects that return a session before email confirmation', async () => {
-    let signedOut = false;
-    const { backend } = createBackend(null, {
-        signUp: async () => ({ data: { session: {} }, error: null }),
-        signOut: async () => {
-            signedOut = true;
-            return { error: null };
+test('completeRegistration asks the Edge Function to create the account only after token verification', async () => {
+    let invocation;
+    const { backend } = createBackend(null, {}, {
+        invoke: async (name, options) => {
+            invocation = { name, options };
+            return { data: { completed: true }, error: null };
         }
     });
 
-    await assert.rejects(
-        backend.signUp({
-            name: 'Mahasiswa Uji',
-            nim: '198020261001',
-            email: 'uji@example.test',
-            password: 'strong-test-password',
-            programStudy: 'Teknik Uji'
-        }),
-        /Verifikasi email wajib diaktifkan/
-    );
-    assert.equal(signedOut, true);
+    await backend.completeRegistration('verified-token', 'strong-test-password');
+
+    assert.equal(invocation.name, 'complete-user-registration');
+    assert.equal(invocation.options.body.token, 'verified-token');
+    assert.equal(invocation.options.body.password, 'strong-test-password');
 });
 
 test('updateLoan points to the required schema script when pickup_code is missing', async () => {

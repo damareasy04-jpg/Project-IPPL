@@ -4,12 +4,40 @@
    ===================================================================== */
 let me = null;
 let passwordResetNim = null;
+let registrationToken = null;
 const ui = { view: 'dashboard', cat: 'Semua', q: '', bk: null, trx: null, fine: null, bukti: null, laporFoto: null };
 const loanRequest = { items: [] };
 ACTOR = () => me ? me.name : 'Tamu';
 
 let userAppInitialized = false;
 let userCloudRefreshPromise = null;
+async function handleRegistrationVerificationRedirect() {
+    if (!window.kompasBackend?.isConfigured) return false;
+
+    const callbackUrl = new URL(window.location.href);
+    const token = callbackUrl.searchParams.get('complete_registration');
+    if (!token) return false;
+
+    callbackUrl.searchParams.delete('complete_registration');
+    callbackUrl.hash = '';
+    window.history.replaceState({}, document.title, `${callbackUrl.pathname}${callbackUrl.search}`);
+
+    try {
+        await window.kompasBackend.signOut();
+    } catch (error) {
+        toggleAuthMode('login');
+        showAuthAlert(`Tidak dapat memulai verifikasi: ${error.message}`, 'error');
+        return true;
+    }
+
+    registrationToken = token;
+    me = null;
+    $('view-login').classList.remove('hidden');
+    $('app-layout').classList.add('hidden');
+    toggleAuthMode('complete-registration');
+    showAuthAlert('Tautan email dibuka. Buat kata sandi untuk menyelesaikan pendaftaran.', 'success');
+    return true;
+}
 async function handleEmailVerificationRedirect() {
     if (!window.kompasBackend?.isConfigured) return false;
 
@@ -53,6 +81,7 @@ async function initializeUserApp() {
             $('notif-panel').classList.add('hidden');
         }
     });
+    if (await handleRegistrationVerificationRedirect()) return;
     if (await handleEmailVerificationRedirect()) return;
     if (window.kompasBackend?.isConfigured && new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery') {
         toggleAuthMode('forgot');
@@ -185,8 +214,14 @@ async function checkSession() {
     switchView(ui.view || 'dashboard');
 }
 function showAuthAlert(msg, type) {
-    $('auth-alert').className = `mb-4 px-4 py-3 rounded-lg text-sm font-medium flex items-center ${type === 'error' ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-green-50 text-green-700 border border-green-200'}`;
-    $('auth-alert-icon').className = `fas mr-2 ${type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`;
+    const style = type === 'error'
+        ? 'bg-red-50 text-red-700 border border-red-200'
+        : type === 'info'
+            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+            : 'bg-green-50 text-green-700 border border-green-200';
+    const icon = type === 'error' ? 'fa-exclamation-circle' : type === 'info' ? 'fa-info-circle' : 'fa-check-circle';
+    $('auth-alert').className = `mb-4 px-4 py-3 rounded-lg text-sm font-medium flex items-center ${style}`;
+    $('auth-alert-icon').className = `fas mr-2 ${icon}`;
     $('auth-alert-msg').textContent = msg;
 }
 function beginAuthSubmit(form, pendingLabel) {
@@ -207,7 +242,7 @@ function beginAuthSubmit(form, pendingLabel) {
 }
 function toggleAuthMode(mode) {
     if (mode === 'forgot') resetPasswordResetForm();
-    ['login', 'register', 'forgot'].forEach(m => $('auth-form-' + m).classList.toggle('hidden', m !== mode));
+    ['login', 'register', 'complete-registration', 'forgot'].forEach(m => $('auth-form-' + m).classList.toggle('hidden', m !== mode));
     $('auth-alert').classList.add('hidden');
 }
 function resetPasswordResetForm() {
@@ -271,30 +306,51 @@ async function handleLogin(e) {
 }
 async function handleRegister(e) {
     e.preventDefault();
-    const name = $('reg-name').value.trim(), nim = $('reg-nim').value.trim(), email = $('reg-email').value.trim().toLowerCase(), pw = $('reg-password').value;
+    const name = $('reg-name').value.trim(), nim = $('reg-nim').value.trim(), email = $('reg-email').value.trim().toLowerCase();
     if (!name) return showAuthAlert('Nama lengkap wajib diisi.', 'error');
     if (!/^[0-9]{8,20}$/.test(nim)) return showAuthAlert('NPM / NIP harus berupa angka (8 - 20 digit).', 'error');
-    const bad = cekSandiBaru(pw); if (bad) return showAuthAlert(bad, 'error');
     if (!window.kompasBackend?.isConfigured) {
         return showAuthAlert('Pendaftaran memerlukan Supabase agar email dapat diverifikasi. Akun tidak dibuat dalam mode lokal.', 'error');
     }
     const form = e.currentTarget;
-    const releaseSubmit = beginAuthSubmit(form, 'Mendaftarkan akun...');
+    const releaseSubmit = beginAuthSubmit(form, 'Mengirim tautan verifikasi...');
     if (!releaseSubmit) return;
     try {
-        const result = await window.kompasBackend.signUp({
+        const result = await window.kompasBackend.startRegistration({
             name,
             nim,
             email,
-            password: pw,
             programStudy: $('reg-prodi').value
         });
         e.target.reset();
         toggleAuthMode('login');
-        showAuthAlert(result.needsEmailConfirmation
-            ? 'Tautan verifikasi telah dikirim. Setelah email dikonfirmasi, Anda akan kembali ke halaman ini untuk masuk.'
-            : 'Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
-        if (!result.needsEmailConfirmation) await checkSession();
+        showAuthAlert(result.message, 'info');
+    } catch (error) {
+        showAuthAlert(error.message, 'error');
+    } finally {
+        releaseSubmit();
+    }
+}
+async function handleCompleteRegistration(e) {
+    e.preventDefault();
+    if (!registrationToken) return showAuthAlert('Tautan verifikasi tidak valid atau sudah kedaluwarsa. Minta tautan baru.', 'error');
+
+    const password = $('complete-reg-password').value;
+    if (password !== $('complete-reg-confirm-password').value) {
+        return showAuthAlert('Konfirmasi kata sandi tidak cocok.', 'error');
+    }
+    const passwordError = cekSandiBaru(password);
+    if (passwordError) return showAuthAlert(passwordError, 'error');
+
+    const form = e.currentTarget;
+    const releaseSubmit = beginAuthSubmit(form, 'Membuat akun...');
+    if (!releaseSubmit) return;
+    try {
+        await window.kompasBackend.completeRegistration(registrationToken, password);
+        registrationToken = null;
+        form.reset();
+        toggleAuthMode('login');
+        showAuthAlert('Email berhasil diverifikasi dan akun sudah dibuat. Silakan masuk dengan email dan kata sandi Anda.', 'success');
     } catch (error) {
         showAuthAlert(error.message, 'error');
     } finally {

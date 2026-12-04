@@ -115,7 +115,7 @@
                 <div id="auth-form-register" class="hidden">
                     <div class="mb-6">
                         <h2 class="text-2xl font-bold text-gray-800">Daftar Akun Baru</h2>
-                        <p class="text-sm text-gray-500 mt-1">Gunakan email yang aktif dan dapat menerima tautan verifikasi. Profil akun baru dibuat setelah email dikonfirmasi.</p>
+                        <p class="text-sm text-gray-500 mt-1">Akun belum dibuat. Periksa email untuk membuka tautan verifikasi, lalu buat kata sandi.</p>
                     </div>
                     <form onsubmit="handleRegister(event)" class="space-y-4">
                         <div>
@@ -142,12 +142,28 @@
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Email</label>
                             <input type="email" id="reg-email" autocomplete="email" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="nama@student.uir.ac.id">
                         </div>
+                        <button type="submit" class="w-full bg-navy text-white font-bold rounded-lg py-3 hover:bg-gray-800 transition-colors shadow-md mt-2">
+                            Kirim Tautan Verifikasi
+                        </button>
+                    </form>
+                </div>
+
+                <div id="auth-form-complete-registration" class="hidden">
+                    <div class="mb-6">
+                        <h2 class="text-2xl font-bold text-gray-800">Selesaikan Pendaftaran</h2>
+                        <p class="text-sm text-gray-500 mt-1">Buat kata sandi untuk menyelesaikan pendaftaran. Akun akan dibuat setelah formulir ini dikirim.</p>
+                    </div>
+                    <form onsubmit="handleCompleteRegistration(event)" class="space-y-4">
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Kata Sandi</label>
-                            <input type="password" id="reg-password" autocomplete="new-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600" placeholder="">
+                            <input type="password" id="complete-reg-password" autocomplete="new-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600">
                         </div>
-                        <button type="submit" class="w-full bg-navy text-white font-bold rounded-lg py-3 hover:bg-gray-800 transition-colors shadow-md mt-2">
-                            Daftarkan Akun
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Konfirmasi Kata Sandi</label>
+                            <input type="password" id="complete-reg-confirm-password" autocomplete="new-password" required class="w-full border border-gray-300 rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-teal-600">
+                        </div>
+                        <button type="submit" class="w-full bg-teal-600 text-white font-bold rounded-lg py-3 hover:bg-teal-700 transition-colors shadow-md mt-2">
+                            Buat Akun
                         </button>
                     </form>
                 </div>

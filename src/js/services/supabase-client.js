@@ -145,28 +145,32 @@
         return profile;
     }
 
-    async function signUp({ name, nim, email, password, programStudy }) {
-        const { data, error } = await client.auth.signUp({
-            email: email.trim().toLowerCase(),
-            password,
-            options: {
-                data: {
-                    name: name.trim(),
-                    nim: nim.trim(),
-                    program_study: programStudy
-                },
-                emailRedirectTo: `${window.location.origin}${window.location.pathname}?email_verified=1`
+    async function startRegistration({ name, nim, email, programStudy }) {
+        const { data, error } = await client.functions.invoke('start-user-registration', {
+            body: {
+                name: name.trim(),
+                nim: nim.trim(),
+                email: email.trim().toLowerCase(),
+                programStudy
             }
         });
-        if (error) throw new Error(authErrorMessage(error, 'signup'));
-
-        if (data.session) {
-            const { error: signOutError } = await client.auth.signOut();
-            if (signOutError) throw new Error(`Sesi pendaftaran gagal ditutup: ${signOutError.message}`);
-            throw new Error('Verifikasi email wajib diaktifkan. Aktifkan Authentication → Providers → Email → Confirm email di Supabase, lalu periksa Authentication → Users sebelum mencoba lagi.');
+        if (error) throw new Error(await edgeFunctionErrorMessage(error, 'signup'));
+        if (data?.error) throw new Error(authErrorMessage(data, 'signup'));
+        if (data?.sent !== true || typeof data.message !== 'string') {
+            throw new Error('Layanan verifikasi tidak mengonfirmasi pengiriman email. Akun belum dibuat.');
         }
+        return { message: data.message };
+    }
 
-        return { needsEmailConfirmation: !data.session };
+    async function completeRegistration(token, password) {
+        const { data, error } = await client.functions.invoke('complete-user-registration', {
+            body: { token, password }
+        });
+        if (error) throw new Error(await edgeFunctionErrorMessage(error, 'signup'));
+        if (data?.error) throw new Error(authErrorMessage(data, 'signup'));
+        if (data?.completed !== true) {
+            throw new Error('Layanan tidak mengonfirmasi pembuatan akun. Coba lagi atau hubungi Admin.');
+        }
     }
 
     async function resetPassword(email) {
@@ -969,7 +973,8 @@
         isConfigured: true,
         getProfile,
         signIn,
-        signUp,
+        startRegistration,
+        completeRegistration,
         resetPassword,
         changePassword,
         signOut: async () => {
