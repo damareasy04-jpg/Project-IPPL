@@ -84,63 +84,60 @@ test('signIn gives actionable guidance when email confirmation is pending', asyn
     );
 });
 
-test('startRegistration sends details to the pre-verification Edge Function', async () => {
-    let invocation;
-    const { backend } = createBackend(null, {}, {
-        invoke: async (name, options) => {
-            invocation = { name, options };
-            return { data: { sent: true, message: 'Akun belum dibuat.' }, error: null };
-        }
-    });
-
-    const result = await backend.startRegistration({
-        name: '  Mahasiswa Uji ',
-        nim: '198020261001',
-        email: ' UJI@example.test ',
-        programStudy: 'Teknik Uji'
-    });
-
-    assert.equal(invocation.name, 'start-user-registration');
-    assert.equal(invocation.options.body.name, 'Mahasiswa Uji');
-    assert.equal(invocation.options.body.nim, '198020261001');
-    assert.equal(invocation.options.body.email, 'uji@example.test');
-    assert.equal(invocation.options.body.programStudy, 'Teknik Uji');
-    assert.equal(result.message, 'Akun belum dibuat.');
-});
-
-test('startRegistration explains that a network failure leaves email delivery status unknown', async () => {
-    const { backend } = createBackend(null, {}, {
-        invoke: async () => ({
-            data: null,
-            error: new Error('Failed to send a request to the Edge Function')
-        })
+test('signUp explains Supabase email rate limits in Indonesian', async () => {
+    const { backend } = createBackend(null, {
+        signUp: async () => ({ data: { session: null }, error: { message: 'email rate limit exceeded' } })
     });
 
     await assert.rejects(
-        backend.startRegistration({
+        backend.signUp({
             name: 'Mahasiswa Uji',
             nim: '198020261001',
             email: 'uji@example.test',
+            password: 'strong-test-password',
             programStudy: 'Teknik Uji'
         }),
-        /Status pengiriman email belum diketahui/
+        /Batas pengiriman email sementara tercapai/
     );
 });
 
-test('completeRegistration asks the Edge Function to create the account only after token verification', async () => {
-    let invocation;
-    const { backend } = createBackend(null, {}, {
-        invoke: async (name, options) => {
-            invocation = { name, options };
-            return { data: { completed: true }, error: null };
+test('signUp explains confirmation email delivery failures and warns against duplicate registration', async () => {
+    const { backend } = createBackend(null, {
+        signUp: async () => ({ data: { session: null }, error: { message: 'Error sending confirmation email' } })
+    });
+
+    await assert.rejects(
+        backend.signUp({
+            name: 'Mahasiswa Uji',
+            nim: '198020261001',
+            email: 'uji@example.test',
+            password: 'strong-test-password',
+            programStudy: 'Teknik Uji'
+        }),
+        error => error.message.includes('Akun mungkin sudah tercatat')
+            && error.message.includes('memperbaiki SMTP')
+            && error.message.includes('jangan daftar ulang')
+    );
+});
+
+test('signUp sends confirmation links back to the app URL where registration started', async () => {
+    let signupOptions;
+    const { backend } = createBackend(null, {
+        signUp: async ({ options }) => {
+            signupOptions = options;
+            return { data: { session: null }, error: null };
         }
     });
 
-    await backend.completeRegistration('verified-token', 'strong-test-password');
+    await backend.signUp({
+        name: 'Mahasiswa Uji',
+        nim: '198020261001',
+        email: 'uji@example.test',
+        password: 'strong-test-password',
+        programStudy: 'Teknik Uji'
+    });
 
-    assert.equal(invocation.name, 'complete-user-registration');
-    assert.equal(invocation.options.body.token, 'verified-token');
-    assert.equal(invocation.options.body.password, 'strong-test-password');
+    assert.equal(signupOptions.emailRedirectTo, 'https://app.example.test/index.html');
 });
 
 test('updateLoan points to the required schema script when pickup_code is missing', async () => {

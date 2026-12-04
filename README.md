@@ -22,7 +22,7 @@ KOMPAS Lab adalah prototipe aplikasi inventaris laboratorium berbasis HTML, CSS,
 
 ## Menggunakan akun User dan Admin
 
-Untuk memakai akun sungguhan, siapkan project Supabase mengikuti [panduan Supabase](supabase/README.md), jalankan seluruh skrip SQL berurutan sampai nomor 25, deploy Edge Function yang tercantum di panduan, lalu tetapkan satu profil sebagai Admin. Pendaftaran mandiri mengirim tautan melalui Resend; tidak ada baris akun di Supabase sebelum pemilik email membuka tautan dan menetapkan kata sandi. Pendaftaran dinonaktifkan dalam mode lokal.
+Untuk memakai akun sungguhan, siapkan project Supabase mengikuti [panduan Supabase](supabase/README.md), jalankan seluruh skrip SQL berurutan sampai nomor 24, deploy Edge Function login dan undangan akun, lalu tetapkan satu profil terverifikasi sebagai Admin. Booking ruang, peminjaman, pengembalian, denda, laporan kendala, aset, pengguna, pengumuman, dan pengadaan tersimpan di Supabase agar dapat dilihat lintas perangkat.
 
 Jangan masukkan data pribadi ke mode demo lokal. Sebelum memakai data nyata, pastikan konfigurasi Supabase, Auth, kebijakan RLS, dan akun Admin sudah diverifikasi.
 

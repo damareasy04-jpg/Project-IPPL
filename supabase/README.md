@@ -1,6 +1,6 @@
 # Supabase backend
 
-This folder contains the database migrations and Edge Functions for login by NPM/NIP or email, pre-verification registration through Resend, Admin invitations, and one-time demo Admin bootstrap.
+This folder contains the database migrations and Edge Functions for login by NPM/NIP or email, Admin invitations, and one-time demo Admin bootstrap.
 
 ## Frontend connection configuration
 
@@ -8,26 +8,23 @@ The site is plain HTML and JavaScript, so it cannot read Environment Variables d
 
 The URL and anon/publishable key are public browser configuration, not secrets. Never put `SUPABASE_SERVICE_ROLE_KEY` in this file or any frontend code. Set that secret only in the Supabase Edge Function environment.
 
-When all migrations through `202612040001_create_profile_after_email_confirmation.sql` (or SQL Editor scripts 01–25) are applied, the application uses Supabase for authentication and operational data: assets, loans, bookings, returns, fines, issue reports, notifications, profiles, announcements, and procurement. Browser-only backup/restore and existing browser data are not synchronized or automatically migrated.
+When all migrations through `202612030004_cloud_workflows.sql` (or SQL Editor scripts 01–24) are applied, the application uses Supabase for authentication and operational data: assets, loans, bookings, returns, fines, issue reports, notifications, profiles, announcements, and procurement. Browser-only backup/restore and existing browser data are not synchronized or automatically migrated.
 
 The migration intentionally does not grant direct client inserts to `loan_requests` or `loan_items`. Loan requests must go through the database function `create_loan_request`, which checks the account, policy limits, and stock in one transaction.
 
 ## Deploy and test
 
 1. Confirm the policy values in the migrations; the seeded limits and room capacities are current demo values.
-2. Apply migrations to a **test** Supabase project using either the Supabase CLI (`supabase link` followed by `supabase db push`) or the ordered Dashboard SQL Editor scripts. If scripts 01–21 were already applied, continue with 22–25. Do not mix the SQL Editor route with CLI migrations on the same project.
-3. Configure the Supabase Auth Site URL and allowed Redirect URLs for password recovery and Admin invitations. Configure a Resend account and verify its sender domain. Ordinary registration uses Resend to send a short-lived, encrypted verification link; it does not call Supabase Auth or write a user row before the link is opened. After the link is opened, the user sets a password and the Edge Function creates an email-confirmed Auth user and profile.
-4. Deploy the Edge Functions:
+2. Apply migrations to a **test** Supabase project using either the Supabase CLI (`supabase link` followed by `supabase db push`) or the ordered Dashboard SQL Editor scripts. If scripts 01–21 were already applied, continue with 22, 23, and 24. Do not mix the SQL Editor route with CLI migrations on the same project.
+3. Configure Supabase Auth email settings, set the deployed app URL as the Site URL, and add each app origin (production and local development) to the allowed Redirect URLs. Signup confirmation links return to the exact origin and path where registration started, which must be allowed. Also configure a working custom SMTP provider for confirmation and invitation emails. Supabase's built-in email service has delivery limits and is not intended for production. If signup reports `Error sending confirmation email`, first check Authentication → Users because the account may already exist; do not ask the user to register repeatedly. Fix SMTP and resend the confirmation, or confirm the account only after verifying the user's identity. Disabling email confirmation is an option only if the product intentionally allows unverified accounts.
+4. Deploy both Edge Functions:
 
    ```powershell
-   supabase link --project-ref <project-ref-from-SUPABASE_URL>
    supabase functions deploy login-by-identifier
    supabase functions deploy admin-invite-user
-   supabase functions deploy start-user-registration --no-verify-jwt
-   supabase functions deploy complete-user-registration --no-verify-jwt
    ```
 
-   The project ref must match the Supabase URL generated into the Vercel frontend; linking to a different project will leave the deployed site unable to find the functions. The registration endpoints are intentionally callable before login; their encrypted verification token expires after 30 minutes. Set these Edge Function secrets in the same Supabase project through its Dashboard or CLI: `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (a sender verified in Resend), `REGISTRATION_TOKEN_SECRET` (at least 32 random bytes), and `REGISTRATION_APP_URL` (the deployed login page URL, such as `https://example.com/index.html`). Never put these secrets in frontend files, source control, or chat. Deploy the two registration functions with `--no-verify-jwt`; all other functions keep their existing JWT requirements. Since the endpoints can send email, keep the Resend key private and configure appropriate sending limits for the Resend account.
+   The functions use `SUPABASE_URL` and `SUPABASE_ANON_KEY`; Supabase provides these in the Edge Function environment. They also require `SUPABASE_SERVICE_ROLE_KEY` as an Edge Function secret. Set it with `supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...`; never put it in frontend files or commit it.
 5. To create the fixed, email-confirmed demo Admin without sending a verification email, deploy `bootstrap-demo-admin` only for the initial setup:
 
    ```powershell
@@ -38,7 +35,7 @@ The migration intentionally does not grant direct client inserts to `loan_reques
 
    After a successful invocation, remove the `BOOTSTRAP_ADMIN_SECRET` and delete or disable this bootstrap function. Keep normal account creation on the authenticated Admin invitation flow.
 6. For Vercel deployment, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel Project Settings and redeploy; the build generates `src/js/config/supabase-config.js` in `dist`. Do not add a service-role key to Vercel's frontend build variables.
-7. Create ordinary accounts through the app. A request sends a Resend verification link but creates no row in `auth.users` or `public.profiles`; after the link opens, the user sets a password and the account is created. If the address does not exist or cannot receive email, no account is created because verification cannot be completed. Resend may accept a message before a later delivery bounce, so the UI says the account has not yet been created. Admin-invited accounts retain the separate Supabase invitation workflow. Registration is disabled in local-only mode. Old unverified self-signup Auth accounts from the previous flow are removed only after the owner completes the new verification flow; other old pending rows can be reviewed and deleted by an Admin. Promote an existing account to Admin from the SQL Editor:
+7. Create ordinary accounts through the app and confirm their email if email confirmation is enabled. Promote an existing verified account to Admin from the SQL Editor:
 
    ```sql
    update public.profiles

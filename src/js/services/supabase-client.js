@@ -18,10 +18,10 @@
             return 'Batas pengiriman email sementara tercapai. Jangan daftar berulang kali. Periksa apakah akun sudah muncul di Authentication → Users, lalu tunggu atau minta Admin mengonfirmasi akun.';
         }
         if (code === 'email_not_confirmed' || normalized.includes('email not confirmed')) {
-            return 'Email belum dikonfirmasi. Buka tautan terbaru di email. Profil aplikasi baru tersedia setelah konfirmasi berhasil. Jika email tidak masuk, minta Admin memeriksa pengiriman email. Jangan daftar ulang.';
+            return 'Email belum dikonfirmasi. Buka tautan terbaru di email. Jika email tidak masuk, minta Admin mengonfirmasi akun di Supabase. Jangan daftar ulang.';
         }
         if (normalized.includes('error sending confirmation email') || normalized.includes('failed to send confirmation email')) {
-            return 'Supabase gagal mengirim email konfirmasi. Akun Auth mungkin menunggu konfirmasi, tetapi profil aplikasi belum dibuat. Jangan daftar ulang. Minta Admin memeriksa Authentication → Users dan pengaturan SMTP/email Supabase.';
+            return 'Supabase gagal mengirim email konfirmasi. Akun mungkin sudah tercatat; jangan daftar ulang. Periksa Authentication → Users, lalu minta Admin memperbaiki SMTP/email Supabase dan mengirim ulang konfirmasi.';
         }
         if (normalized.includes('invalid login credentials') || normalized.includes('invalid credentials')) {
             return 'Email/NPM/NIP atau kata sandi tidak cocok.';
@@ -36,9 +36,6 @@
             return 'Terlalu banyak percobaan dalam waktu singkat. Tunggu beberapa saat sebelum mencoba lagi.';
         }
         if (normalized.includes('failed to fetch') || normalized.includes('failed to send a request') || normalized.includes('network request failed')) {
-            if (action === 'signup') {
-                return 'Koneksi ke layanan verifikasi Supabase terputus. Status pengiriman email belum diketahui; jangan ulangi pendaftaran berkali-kali. Periksa log Edge Function start-user-registration.';
-            }
             return 'Tidak dapat terhubung ke layanan login. Periksa koneksi internet lalu coba lagi.';
         }
 
@@ -148,32 +145,21 @@
         return profile;
     }
 
-    async function startRegistration({ name, nim, email, programStudy }) {
-        const { data, error } = await client.functions.invoke('start-user-registration', {
-            body: {
-                name: name.trim(),
-                nim: nim.trim(),
-                email: email.trim().toLowerCase(),
-                programStudy
+    async function signUp({ name, nim, email, password, programStudy }) {
+        const { data, error } = await client.auth.signUp({
+            email: email.trim().toLowerCase(),
+            password,
+            options: {
+                data: {
+                    name: name.trim(),
+                    nim: nim.trim(),
+                    program_study: programStudy
+                },
+                emailRedirectTo: `${window.location.origin}${window.location.pathname}`
             }
         });
-        if (error) throw new Error(await edgeFunctionErrorMessage(error, 'signup'));
-        if (data?.error) throw new Error(authErrorMessage(data, 'signup'));
-        if (data?.sent !== true || typeof data.message !== 'string') {
-            throw new Error('Layanan verifikasi tidak mengonfirmasi pengiriman email. Akun belum dibuat.');
-        }
-        return { message: data.message };
-    }
-
-    async function completeRegistration(token, password) {
-        const { data, error } = await client.functions.invoke('complete-user-registration', {
-            body: { token, password }
-        });
-        if (error) throw new Error(await edgeFunctionErrorMessage(error, 'signup'));
-        if (data?.error) throw new Error(authErrorMessage(data, 'signup'));
-        if (data?.completed !== true) {
-            throw new Error('Layanan tidak mengonfirmasi pembuatan akun. Coba lagi atau hubungi Admin.');
-        }
+        if (error) throw new Error(authErrorMessage(error, 'signup'));
+        return { needsEmailConfirmation: !data.session };
     }
 
     async function resetPassword(email) {
@@ -976,8 +962,7 @@
         isConfigured: true,
         getProfile,
         signIn,
-        startRegistration,
-        completeRegistration,
+        signUp,
         resetPassword,
         changePassword,
         signOut: async () => {
