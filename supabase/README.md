@@ -16,7 +16,7 @@ The migration intentionally does not grant direct client inserts to `loan_reques
 
 1. Confirm the policy values in the migrations; the seeded limits and room capacities are current demo values.
 2. Apply migrations to a **test** Supabase project using either the Supabase CLI (`supabase link` followed by `supabase db push`) or the ordered Dashboard SQL Editor scripts. If scripts 01–21 were already applied, continue with 22, 23, and 24. Do not mix the SQL Editor route with CLI migrations on the same project.
-3. Configure Supabase Auth email settings, the deployed site's allowed redirect URL, and SMTP delivery if invitations should reach real email addresses.
+3. Configure Supabase Auth email settings, set the deployed app URL as the Site URL, and add each app origin (production and local development) to the allowed Redirect URLs. Signup confirmation links return to the exact origin and path where registration started, which must be allowed. Also configure a working custom SMTP provider for confirmation and invitation emails. Supabase's built-in email service has delivery limits and is not intended for production. If signup reports `Error sending confirmation email`, first check Authentication → Users because the account may already exist; do not ask the user to register repeatedly. Fix SMTP and resend the confirmation, or confirm the account only after verifying the user's identity. Disabling email confirmation is an option only if the product intentionally allows unverified accounts.
 4. Deploy both Edge Functions:
 
    ```powershell

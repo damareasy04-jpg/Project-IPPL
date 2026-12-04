@@ -30,7 +30,7 @@ Folder ini memecah skema awal menjadi query-query lebih kecil untuk ditempel sat
 17. `17_audit_notification_functions.sql` — audit dan notifikasi otomatis.
 18. `18_security_policies.sql` — Row Level Security, policies, dan grants.
 19. `19_indexes_audit_triggers.sql` — indeks dan trigger audit.
-20. `20_loan_cloud_support.sql` — kode pengambilan dan penyimpanan lampiran secara privat.
+20. `20_loan_cloud_support.sql` — kolom kode pengambilan (wajib agar Admin dapat menyetujui peminjaman) dan penyimpanan lampiran secara privat.
 21. `21_allow_cancelling_ready_loans.sql` — mengizinkan pembatalan pengajuan yang sudah disetujui tetapi belum diserahkan.
 22. `22_cloud_workflow_tables.sql` — tabel laporan, pengumuman, pengadaan, kolom tambahan, dan bucket lampiran privat.
 23. `23_cloud_workflow_functions.sql` — transaksi pengembalian, pembayaran denda, laporan kendala, validasi booking, dan fungsi Admin.

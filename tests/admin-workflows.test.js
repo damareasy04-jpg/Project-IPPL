@@ -53,7 +53,7 @@ async function callForm(context, values) {
     return context.formData.callback(values);
 }
 
-function createLoanDecisionContext() {
+function createLoanDecisionContext(backend = { isConfigured: false }) {
     const loan = {
         id: 'TRX-TEST', nim: '198020261001', nama: 'Budi Uji', status: 'Menunggu Persetujuan',
         items: [{ toolId: 'ASSET-1', nama: 'Alat Uji', qty: 1 }], riwayat: []
@@ -61,8 +61,7 @@ function createLoanDecisionContext() {
     const context = vm.createContext({
         db: { loans: [loan] },
         adminUserEligibility: () => '',
-        userOf: nim => ({ nim, status: 'Aktif' }),
-        cekPengajuan: () => '',
+        userOf: nim => ({ nim, status: 'Aktif', role: 'Mahasiswa' }),
         loanAvailability: () => 1,
         newPickupCode: () => 'A1B2C3',
         me: () => ({ name: 'Admin Uji' }),
@@ -71,7 +70,7 @@ function createLoanDecisionContext() {
         save: () => { context.saved = true; },
         render: () => {},
         showToast: message => { context.toast = message; },
-        window: { kompasBackend: { isConfigured: false } },
+        window: { kompasBackend: backend },
         formModal: (title, fields, callback) => { context.formData = { title, fields, callback }; }
     });
     vm.runInContext(setLoanStatusWorkflow + loanDecisionWorkflow, context);
@@ -155,6 +154,23 @@ test('admin approval moves a pending user loan to ready for pickup', () => {
     assert.equal(context.db.loans[0].kode, 'A1B2C3');
     assert.equal(context.saved, true);
     assert.match(context.notification[1], /Peminjaman disetujui/);
+});
+
+test('admin approval persists in Supabase before updating the visible loan state', async () => {
+    let updateArguments;
+    const context = createLoanDecisionContext({
+        isConfigured: true,
+        updateLoan: async (...args) => { updateArguments = args; }
+    });
+
+    await vm.runInContext("loanOk('TRX-TEST')", context);
+
+    assert.deepEqual(JSON.parse(JSON.stringify(updateArguments)), ['TRX-TEST', {
+        status: 'Siap Diambil',
+        pickup_code: 'A1B2C3'
+    }, 'Menunggu Persetujuan']);
+    assert.equal(context.db.loans[0].status, 'Siap Diambil');
+    assert.equal(context.saved, true);
 });
 
 test('admin rejection records a reason and notifies the user', () => {

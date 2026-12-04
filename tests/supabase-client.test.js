@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'supabase-client.js'), 'utf8');
 
-function createBackend(session, authOverrides = {}, functionOverrides = {}) {
+function createBackend(session, authOverrides = {}, functionOverrides = {}, queryOverrides = {}) {
     let getUserCalls = 0;
     const profile = {
         id: 'auth-user',
@@ -22,8 +22,11 @@ function createBackend(session, authOverrides = {}, functionOverrides = {}) {
     const query = {
         select() { return this; },
         eq() { return this; },
-        single: async () => ({ data: profile, error: null })
+        update() { return this; },
+        single: async () => ({ data: profile, error: null }),
+        maybeSingle: async () => ({ data: { reference_code: 'TRX-TEST' }, error: null })
     };
+    Object.assign(query, queryOverrides);
     const client = {
         auth: {
             getSession: async () => ({ data: { session }, error: null }),
@@ -44,6 +47,7 @@ function createBackend(session, authOverrides = {}, functionOverrides = {}) {
     const context = vm.createContext({
         window: {
             KOMPAS_SUPABASE_CONFIG: { url: 'https://example.supabase.co', anonKey: 'public-test-key' },
+            location: { origin: 'https://app.example.test', pathname: '/index.html' },
             supabase: { createClient: () => client }
         },
         console
@@ -94,6 +98,62 @@ test('signUp explains Supabase email rate limits in Indonesian', async () => {
             programStudy: 'Teknik Uji'
         }),
         /Batas pengiriman email sementara tercapai/
+    );
+});
+
+test('signUp explains confirmation email delivery failures and warns against duplicate registration', async () => {
+    const { backend } = createBackend(null, {
+        signUp: async () => ({ data: { session: null }, error: { message: 'Error sending confirmation email' } })
+    });
+
+    await assert.rejects(
+        backend.signUp({
+            name: 'Mahasiswa Uji',
+            nim: '198020261001',
+            email: 'uji@example.test',
+            password: 'strong-test-password',
+            programStudy: 'Teknik Uji'
+        }),
+        error => error.message.includes('Akun mungkin sudah tercatat')
+            && error.message.includes('memperbaiki SMTP')
+            && error.message.includes('jangan daftar ulang')
+    );
+});
+
+test('signUp sends confirmation links back to the app URL where registration started', async () => {
+    let signupOptions;
+    const { backend } = createBackend(null, {
+        signUp: async ({ options }) => {
+            signupOptions = options;
+            return { data: { session: null }, error: null };
+        }
+    });
+
+    await backend.signUp({
+        name: 'Mahasiswa Uji',
+        nim: '198020261001',
+        email: 'uji@example.test',
+        password: 'strong-test-password',
+        programStudy: 'Teknik Uji'
+    });
+
+    assert.equal(signupOptions.emailRedirectTo, 'https://app.example.test/index.html');
+});
+
+test('updateLoan points to the required schema script when pickup_code is missing', async () => {
+    const { backend } = createBackend(null, {}, {}, {
+        maybeSingle: async () => ({
+            data: null,
+            error: {
+                code: 'PGRST204',
+                message: "Could not find the 'pickup_code' column of 'loan_requests' in the schema cache"
+            }
+        })
+    });
+
+    await assert.rejects(
+        backend.updateLoan('TRX-TEST', { status: 'Siap Diambil', pickup_code: 'A1B2C3' }, 'Menunggu Persetujuan'),
+        /supabase\/sql-editor\/20_loan_cloud_support\.sql/
     );
 });
 

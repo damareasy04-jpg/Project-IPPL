@@ -20,6 +20,9 @@
         if (code === 'email_not_confirmed' || normalized.includes('email not confirmed')) {
             return 'Email belum dikonfirmasi. Buka tautan terbaru di email. Jika email tidak masuk, minta Admin mengonfirmasi akun di Supabase. Jangan daftar ulang.';
         }
+        if (normalized.includes('error sending confirmation email') || normalized.includes('failed to send confirmation email')) {
+            return 'Supabase gagal mengirim email konfirmasi. Akun mungkin sudah tercatat; jangan daftar ulang. Periksa Authentication → Users, lalu minta Admin memperbaiki SMTP/email Supabase dan mengirim ulang konfirmasi.';
+        }
         if (normalized.includes('invalid login credentials') || normalized.includes('invalid credentials')) {
             return 'Email/NPM/NIP atau kata sandi tidak cocok.';
         }
@@ -151,7 +154,8 @@
                     name: name.trim(),
                     nim: nim.trim(),
                     program_study: programStudy
-                }
+                },
+                emailRedirectTo: `${window.location.origin}${window.location.pathname}`
             }
         });
         if (error) throw new Error(authErrorMessage(error, 'signup'));
@@ -943,7 +947,14 @@
             .eq('reference_code', referenceCode);
         if (expectedStatus) query = query.eq('status', expectedStatus);
         const { data, error } = await query.select('reference_code').maybeSingle();
-        if (error) throw new Error(`Perubahan pengajuan gagal disimpan: ${error.message}`);
+        if (error) {
+            const message = String(error.message || '');
+            if (message.toLowerCase().includes('pickup_code')
+                && (error.code === '42703' || error.code === 'PGRST204' || message.toLowerCase().includes('column'))) {
+                throw new Error('Persetujuan gagal karena skema Supabase belum memiliki kolom kode pengambilan. Jalankan supabase/sql-editor/20_loan_cloud_support.sql setelah skrip 19, lalu muat ulang aplikasi.');
+            }
+            throw new Error(`Perubahan pengajuan gagal disimpan: ${message}`);
+        }
         if (!data) throw new Error('Pengajuan tidak ditemukan atau tidak memiliki izin untuk mengubahnya.');
     }
 

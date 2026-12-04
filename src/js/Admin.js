@@ -1355,11 +1355,6 @@ async function loanOk(id) {
     if (loan.status !== 'Menunggu Persetujuan') return showToast('Pengajuan ini tidak lagi menunggu persetujuan.', 'error');
     const eligibilityError = adminUserEligibility(loan.nim);
     if (eligibilityError) return showToast(eligibilityError, 'error');
-    const validationError = cekPengajuan({
-        user: userOf(loan.nim), items: loan.items, tujuanJenis: loan.tujuanJenis, tujuan: loan.tujuan,
-        tglAmbil: loan.tglAmbil, jamAmbil: loan.jamAmbil, tglKembali: loan.tglKembali, jamKembali: loan.jamKembali
-    }, loan.id);
-    if (validationError) return showToast(validationError, 'error');
     for (const item of loan.items) {
         const available = loanAvailability(item.toolId, loan.id);
         if (available < item.qty) return showToast(`Stok ${item.nama} tidak cukup (tersedia ${available}).`, 'error');
