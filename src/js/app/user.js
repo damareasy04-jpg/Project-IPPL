@@ -10,7 +10,41 @@ ACTOR = () => me ? me.name : 'Tamu';
 
 let userAppInitialized = false;
 let userCloudRefreshPromise = null;
-function initializeUserApp() {
+async function handleEmailVerificationRedirect() {
+    if (!window.kompasBackend?.isConfigured) return false;
+
+    const callbackUrl = new URL(window.location.href);
+    if (callbackUrl.searchParams.get('email_verified') !== '1') return false;
+    const callbackError = callbackUrl.searchParams.get('error_description')
+        || callbackUrl.searchParams.get('error');
+
+    callbackUrl.searchParams.delete('email_verified');
+    callbackUrl.searchParams.delete('error');
+    callbackUrl.searchParams.delete('error_code');
+    callbackUrl.searchParams.delete('error_description');
+    callbackUrl.hash = '';
+    window.history.replaceState({}, document.title, `${callbackUrl.pathname}${callbackUrl.search}`);
+
+    try {
+        await window.kompasBackend.signOut();
+    } catch (error) {
+        toggleAuthMode('login');
+        showAuthAlert(`Email terverifikasi, tetapi sesi gagal ditutup: ${error.message}`, 'error');
+        return true;
+    }
+
+    me = null;
+    $('view-login').classList.remove('hidden');
+    $('app-layout').classList.add('hidden');
+    toggleAuthMode('login');
+    if (callbackError) {
+        showAuthAlert(`Verifikasi email gagal: ${callbackError}`, 'error');
+        return true;
+    }
+    showAuthAlert('Email berhasil diverifikasi. Silakan masuk dengan email dan kata sandi Anda.', 'success');
+    return true;
+}
+async function initializeUserApp() {
     if (userAppInitialized) return;
     userAppInitialized = true;
     document.addEventListener('click', event => {
@@ -19,6 +53,7 @@ function initializeUserApp() {
             $('notif-panel').classList.add('hidden');
         }
     });
+    if (await handleEmailVerificationRedirect()) return;
     if (window.kompasBackend?.isConfigured && new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery') {
         toggleAuthMode('forgot');
         passwordResetNim = 'supabase';
@@ -257,7 +292,7 @@ async function handleRegister(e) {
         e.target.reset();
         toggleAuthMode('login');
         showAuthAlert(result.needsEmailConfirmation
-            ? 'Pendaftaran diterima. Periksa email untuk mengonfirmasi akun. Profil baru dibuat setelah email dikonfirmasi.'
+            ? 'Tautan verifikasi telah dikirim. Setelah email dikonfirmasi, Anda akan kembali ke halaman ini untuk masuk.'
             : 'Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
         if (!result.needsEmailConfirmation) await checkSession();
     } catch (error) {

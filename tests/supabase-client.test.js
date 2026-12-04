@@ -137,8 +137,31 @@ test('signUp sends confirmation links back to the app URL where registration sta
         programStudy: 'Teknik Uji'
     });
 
-    assert.equal(signupOptions.emailRedirectTo, 'https://app.example.test/index.html');
+    assert.equal(signupOptions.emailRedirectTo, 'https://app.example.test/index.html?email_verified=1');
     assert.equal(result.needsEmailConfirmation, true);
+});
+
+test('signUp rejects Supabase projects that return a session before email confirmation', async () => {
+    let signedOut = false;
+    const { backend } = createBackend(null, {
+        signUp: async () => ({ data: { session: {} }, error: null }),
+        signOut: async () => {
+            signedOut = true;
+            return { error: null };
+        }
+    });
+
+    await assert.rejects(
+        backend.signUp({
+            name: 'Mahasiswa Uji',
+            nim: '198020261001',
+            email: 'uji@example.test',
+            password: 'strong-test-password',
+            programStudy: 'Teknik Uji'
+        }),
+        /Verifikasi email wajib diaktifkan/
+    );
+    assert.equal(signedOut, true);
 });
 
 test('updateLoan points to the required schema script when pickup_code is missing', async () => {

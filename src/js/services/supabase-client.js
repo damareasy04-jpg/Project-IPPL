@@ -155,10 +155,17 @@
                     nim: nim.trim(),
                     program_study: programStudy
                 },
-                emailRedirectTo: `${window.location.origin}${window.location.pathname}`
+                emailRedirectTo: `${window.location.origin}${window.location.pathname}?email_verified=1`
             }
         });
         if (error) throw new Error(authErrorMessage(error, 'signup'));
+
+        if (data.session) {
+            const { error: signOutError } = await client.auth.signOut();
+            if (signOutError) throw new Error(`Sesi pendaftaran gagal ditutup: ${signOutError.message}`);
+            throw new Error('Verifikasi email wajib diaktifkan. Aktifkan Authentication → Providers → Email → Confirm email di Supabase, lalu periksa Authentication → Users sebelum mencoba lagi.');
+        }
+
         return { needsEmailConfirmation: !data.session };
     }
 
