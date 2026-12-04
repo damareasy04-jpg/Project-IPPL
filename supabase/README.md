@@ -8,14 +8,14 @@ The site is plain HTML and JavaScript, so it cannot read Environment Variables d
 
 The URL and anon/publishable key are public browser configuration, not secrets. Never put `SUPABASE_SERVICE_ROLE_KEY` in this file or any frontend code. Set that secret only in the Supabase Edge Function environment.
 
-When all migrations through `202612030004_cloud_workflows.sql` (or SQL Editor scripts 01–24) are applied, the application uses Supabase for authentication and operational data: assets, loans, bookings, returns, fines, issue reports, notifications, profiles, announcements, and procurement. Browser-only backup/restore and existing browser data are not synchronized or automatically migrated.
+When all migrations through `202612040001_create_profile_after_email_confirmation.sql` (or SQL Editor scripts 01–25) are applied, the application uses Supabase for authentication and operational data: assets, loans, bookings, returns, fines, issue reports, notifications, profiles, announcements, and procurement. Browser-only backup/restore and existing browser data are not synchronized or automatically migrated.
 
 The migration intentionally does not grant direct client inserts to `loan_requests` or `loan_items`. Loan requests must go through the database function `create_loan_request`, which checks the account, policy limits, and stock in one transaction.
 
 ## Deploy and test
 
 1. Confirm the policy values in the migrations; the seeded limits and room capacities are current demo values.
-2. Apply migrations to a **test** Supabase project using either the Supabase CLI (`supabase link` followed by `supabase db push`) or the ordered Dashboard SQL Editor scripts. If scripts 01–21 were already applied, continue with 22, 23, and 24. Do not mix the SQL Editor route with CLI migrations on the same project.
+2. Apply migrations to a **test** Supabase project using either the Supabase CLI (`supabase link` followed by `supabase db push`) or the ordered Dashboard SQL Editor scripts. If scripts 01–21 were already applied, continue with 22–25. Do not mix the SQL Editor route with CLI migrations on the same project.
 3. Configure Supabase Auth email settings, set the deployed app URL as the Site URL, and add each app origin (production and local development) to the allowed Redirect URLs. Signup confirmation links return to the exact origin and path where registration started, which must be allowed. Also configure a working custom SMTP provider for confirmation and invitation emails. Supabase's built-in email service has delivery limits and is not intended for production. If signup reports `Error sending confirmation email`, first check Authentication → Users because the account may already exist; do not ask the user to register repeatedly. Fix SMTP and resend the confirmation, or confirm the account only after verifying the user's identity. Disabling email confirmation is an option only if the product intentionally allows unverified accounts.
 4. Deploy both Edge Functions:
 
@@ -35,7 +35,7 @@ The migration intentionally does not grant direct client inserts to `loan_reques
 
    After a successful invocation, remove the `BOOTSTRAP_ADMIN_SECRET` and delete or disable this bootstrap function. Keep normal account creation on the authenticated Admin invitation flow.
 6. For Vercel deployment, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel Project Settings and redeploy; the build generates `src/js/config/supabase-config.js` in `dist`. Do not add a service-role key to Vercel's frontend build variables.
-7. Create ordinary accounts through the app and confirm their email if email confirmation is enabled. Promote an existing verified account to Admin from the SQL Editor:
+7. Create ordinary accounts through the app and confirm their email. A pending Supabase Auth account is required to send the confirmation link, but it does not get a row in `public.profiles` until confirmation succeeds. Admin-invited accounts retain the invitation workflow. Registration is disabled in local-only mode because it cannot verify email. Promote an existing verified account to Admin from the SQL Editor:
 
    ```sql
    update public.profiles

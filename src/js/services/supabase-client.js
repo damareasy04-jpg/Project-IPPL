@@ -18,10 +18,10 @@
             return 'Batas pengiriman email sementara tercapai. Jangan daftar berulang kali. Periksa apakah akun sudah muncul di Authentication → Users, lalu tunggu atau minta Admin mengonfirmasi akun.';
         }
         if (code === 'email_not_confirmed' || normalized.includes('email not confirmed')) {
-            return 'Email belum dikonfirmasi. Buka tautan terbaru di email. Jika email tidak masuk, minta Admin mengonfirmasi akun di Supabase. Jangan daftar ulang.';
+            return 'Email belum dikonfirmasi. Buka tautan terbaru di email. Profil aplikasi baru tersedia setelah konfirmasi berhasil. Jika email tidak masuk, minta Admin memeriksa pengiriman email. Jangan daftar ulang.';
         }
         if (normalized.includes('error sending confirmation email') || normalized.includes('failed to send confirmation email')) {
-            return 'Supabase gagal mengirim email konfirmasi. Akun mungkin sudah tercatat; jangan daftar ulang. Periksa Authentication → Users, lalu minta Admin memperbaiki SMTP/email Supabase dan mengirim ulang konfirmasi.';
+            return 'Supabase gagal mengirim email konfirmasi. Akun Auth mungkin menunggu konfirmasi, tetapi profil aplikasi belum dibuat. Jangan daftar ulang. Minta Admin memeriksa Authentication → Users dan pengaturan SMTP/email Supabase.';
         }
         if (normalized.includes('invalid login credentials') || normalized.includes('invalid credentials')) {
             return 'Email/NPM/NIP atau kata sandi tidak cocok.';

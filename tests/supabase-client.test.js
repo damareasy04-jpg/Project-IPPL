@@ -114,9 +114,9 @@ test('signUp explains confirmation email delivery failures and warns against dup
             password: 'strong-test-password',
             programStudy: 'Teknik Uji'
         }),
-        error => error.message.includes('Akun mungkin sudah tercatat')
-            && error.message.includes('memperbaiki SMTP')
-            && error.message.includes('jangan daftar ulang')
+        error => error.message.includes('Akun Auth mungkin menunggu konfirmasi')
+            && error.message.includes('memeriksa Authentication')
+            && error.message.toLowerCase().includes('jangan daftar ulang')
     );
 });
 
@@ -129,7 +129,7 @@ test('signUp sends confirmation links back to the app URL where registration sta
         }
     });
 
-    await backend.signUp({
+    const result = await backend.signUp({
         name: 'Mahasiswa Uji',
         nim: '198020261001',
         email: 'uji@example.test',
@@ -138,6 +138,7 @@ test('signUp sends confirmation links back to the app URL where registration sta
     });
 
     assert.equal(signupOptions.emailRedirectTo, 'https://app.example.test/index.html');
+    assert.equal(result.needsEmailConfirmation, true);
 });
 
 test('updateLoan points to the required schema script when pickup_code is missing', async () => {

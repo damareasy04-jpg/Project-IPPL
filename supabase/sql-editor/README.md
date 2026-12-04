@@ -35,12 +35,13 @@ Folder ini memecah skema awal menjadi query-query lebih kecil untuk ditempel sat
 22. `22_cloud_workflow_tables.sql` — tabel laporan, pengumuman, pengadaan, kolom tambahan, dan bucket lampiran privat.
 23. `23_cloud_workflow_functions.sql` — transaksi pengembalian, pembayaran denda, laporan kendala, validasi booking, dan fungsi Admin.
 24. `24_cloud_workflow_security.sql` — RLS, grants, audit, dan aturan pembatalan booking.
+25. `25_create_profile_after_email_confirmation.sql` — hanya membuat profil setelah email akun dikonfirmasi dan membersihkan profil lama yang belum terverifikasi.
 
 File fungsi dan kebijakan akses tetap diperlukan meskipun tabel sudah dibuat. Jangan melewati file tersebut.
 
 ## Penting
 
-- Pilih **satu cara saja**: jalankan file-file 01–24 di folder ini melalui SQL Editor, **atau** jalankan semua migrasi di `../migrations/` melalui Supabase CLI. Jangan jalankan keduanya pada project yang sama.
-- Jalankan 22, 23, dan 24 setelah 21. Setelah semua skrip diterapkan, frontend memakai Supabase untuk alur operasional termasuk booking, pengembalian, denda, laporan, aset, dan pengguna.
+- Pilih **satu cara saja**: jalankan file-file 01–25 di folder ini melalui SQL Editor, **atau** jalankan semua migrasi di `../migrations/` melalui Supabase CLI. Jangan jalankan keduanya pada project yang sama.
+- Jalankan 22, 23, 24, dan 25 setelah 21. Setelah semua skrip diterapkan, frontend memakai Supabase untuk alur operasional termasuk booking, pengembalian, denda, laporan, aset, dan pengguna.
 - Jika satu query gagal, berhenti dan periksa pesan error sebelum melanjutkan. Setelah penyebabnya diperbaiki, file SQL Editor dapat dijalankan ulang; trigger dan policy dengan nama yang sama akan dibuat ulang.
 - Nilai kebijakan dan kapasitas ruangan adalah nilai demo; konfirmasi sebelum dipakai sungguhan.

@@ -240,35 +240,31 @@ async function handleRegister(e) {
     if (!name) return showAuthAlert('Nama lengkap wajib diisi.', 'error');
     if (!/^[0-9]{8,20}$/.test(nim)) return showAuthAlert('NPM / NIP harus berupa angka (8 - 20 digit).', 'error');
     const bad = cekSandiBaru(pw); if (bad) return showAuthAlert(bad, 'error');
-    if (window.kompasBackend?.isConfigured) {
-        const form = e.currentTarget;
-        const releaseSubmit = beginAuthSubmit(form, 'Mendaftarkan akun...');
-        if (!releaseSubmit) return;
-        try {
-            const result = await window.kompasBackend.signUp({
-                name,
-                nim,
-                email,
-                password: pw,
-                programStudy: $('reg-prodi').value
-            });
-            e.target.reset();
-            toggleAuthMode('login');
-            showAuthAlert(result.needsEmailConfirmation
-                ? 'Pendaftaran diterima. Periksa email untuk mengonfirmasi akun sebelum masuk.'
-                : 'Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
-            if (!result.needsEmailConfirmation) await checkSession();
-        } catch (error) {
-            showAuthAlert(error.message, 'error');
-        } finally {
-            releaseSubmit();
-        }
-        return;
+    if (!window.kompasBackend?.isConfigured) {
+        return showAuthAlert('Pendaftaran memerlukan Supabase agar email dapat diverifikasi. Akun tidak dibuat dalam mode lokal.', 'error');
     }
-    if (db.users.some(u => u.nim === nim || u.email.toLowerCase() === email)) return showAuthAlert('NPM/NIP atau email sudah terdaftar.', 'error');
-    db.users.push({ nim, name, email, role: 'Mahasiswa', prodi: $('reg-prodi').value, status: 'Aktif', password: hashPw(pw, nim), hp: '', createdAt: todayISO() });
-    log('Registrasi mandiri ' + nim); e.target.reset();
-    toggleAuthMode('login'); showAuthAlert('Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
+    const form = e.currentTarget;
+    const releaseSubmit = beginAuthSubmit(form, 'Mendaftarkan akun...');
+    if (!releaseSubmit) return;
+    try {
+        const result = await window.kompasBackend.signUp({
+            name,
+            nim,
+            email,
+            password: pw,
+            programStudy: $('reg-prodi').value
+        });
+        e.target.reset();
+        toggleAuthMode('login');
+        showAuthAlert(result.needsEmailConfirmation
+            ? 'Pendaftaran diterima. Periksa email untuk mengonfirmasi akun. Profil baru dibuat setelah email dikonfirmasi.'
+            : 'Pendaftaran berhasil. Silakan masuk dengan akun Anda.', 'success');
+        if (!result.needsEmailConfirmation) await checkSession();
+    } catch (error) {
+        showAuthAlert(error.message, 'error');
+    } finally {
+        releaseSubmit();
+    }
 }
 async function handleForgotPassword(e) {
     e.preventDefault();
