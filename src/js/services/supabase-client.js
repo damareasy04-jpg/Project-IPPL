@@ -67,7 +67,7 @@
     }
 
     if (!url || !anonKey) {
-        throw new Error('Konfigurasi Supabase belum lengkap. Isi url dan anonKey di src/js/supabase-config.js.');
+        throw new Error('Konfigurasi Supabase belum lengkap. Isi url dan anonKey di src/js/config/supabase-config.js.');
     }
 
     if (!window.supabase?.createClient) {

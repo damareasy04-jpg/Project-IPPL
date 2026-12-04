@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const adminSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'Admin.js'), 'utf8');
+const adminSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'admin', 'Admin.js'), 'utf8');
 const start = adminSource.indexOf('function parseCsvRecords(');
 const end = adminSource.indexOf('function showImportReport(', start);
 const importHelpers = adminSource.slice(start, end);

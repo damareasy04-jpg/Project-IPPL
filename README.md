@@ -12,7 +12,10 @@ KOMPAS Lab adalah prototipe aplikasi inventaris laboratorium berbasis HTML, CSS,
 ## Struktur folder
 
 - `index.html` — halaman login dan kerangka aplikasi.
-- `src/js/` — kode JavaScript aplikasi: Admin, User, dan logika inti.
+- `src/js/admin/` — panel Admin.
+- `src/js/app/` — logika inti dan portal User.
+- `src/js/config/` — konfigurasi publik aplikasi.
+- `src/js/services/` — integrasi Supabase.
 - `src/css/` — stylesheet aplikasi.
 - `tests/` — tes otomatis Node.js.
 - `supabase/` — fondasi migrasi database dan Edge Function.

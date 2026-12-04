@@ -60,7 +60,7 @@ async function build() {
     await fs.copyFile(path.join(projectRoot, 'index.html'), path.join(outputDirectory, 'index.html'));
     await fs.cp(path.join(projectRoot, 'src'), path.join(outputDirectory, 'src'), { recursive: true });
     await fs.writeFile(
-        path.join(outputDirectory, 'src', 'js', 'supabase-config.js'),
+        path.join(outputDirectory, 'src', 'js', 'config', 'supabase-config.js'),
         `window.KOMPAS_SUPABASE_CONFIG = Object.freeze(${JSON.stringify(config, null, 2)});\n`,
         'utf8'
     );

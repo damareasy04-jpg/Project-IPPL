@@ -1,5 +1,5 @@
 /* =====================================================================
-   KOMPAS Lab - core.js
+   KOMPAS Lab - logika inti aplikasi
    Database bersama untuk index.html (mode pengguna dan admin).
    Semua aturan bisnis (stok, denda, status akun, validasi pinjam) ada di sini
    supaya Admin dan User selalu memakai aturan yang sama.
@@ -76,7 +76,7 @@ const JENIS_LAPOR = ['Rusak Fisik', 'Tidak Menyala / Error', 'Performa Tidak Nor
 const JENIS_HILANG = 'Alat / Komponen Hilang';
 const LAB_LABEL = { 'Lab Komputasi': 'Lab Komputasi & Server', 'Lab IoT': 'Lab IoT & Mikrokontroler' };
 const labNama = l => LAB_LABEL[l] || l;
-let ACTOR = () => 'Sistem';   // diganti oleh user.js / admin.js
+let ACTOR = () => 'Sistem';   // diganti oleh portal User
 
 // ---------- penyimpanan ----------
 let db;   // diisi di baris paling bawah file ini

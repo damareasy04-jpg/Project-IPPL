@@ -4,7 +4,7 @@ This folder contains the database migrations and Edge Functions for login by NPM
 
 ## Frontend connection configuration
 
-The site is plain HTML and JavaScript, so it cannot read Environment Variables directly in the browser. For Vercel, set `SUPABASE_URL` (the project root, without `/rest/v1`) and `SUPABASE_ANON_KEY` (publishable or legacy anon key) in Project Settings. `scripts/build-vercel.js` writes them into the generated static output during the Vercel build. For local direct use, `src/js/supabase-config.js` is intentionally empty and the app uses local browser storage unless you fill it manually.
+The site is plain HTML and JavaScript, so it cannot read Environment Variables directly in the browser. For Vercel, set `SUPABASE_URL` (the project root, without `/rest/v1`) and `SUPABASE_ANON_KEY` (publishable or legacy anon key) in Project Settings. `scripts/build-vercel.js` writes them into the generated static output during the Vercel build. For local direct use, `src/js/config/supabase-config.js` is intentionally empty and the app uses local browser storage unless you fill it manually.
 
 The URL and anon/publishable key are public browser configuration, not secrets. Never put `SUPABASE_SERVICE_ROLE_KEY` in this file or any frontend code. Set that secret only in the Supabase Edge Function environment.
 
@@ -34,7 +34,7 @@ The migration intentionally does not grant direct client inserts to `loan_reques
    Ensure the database grants `service_role` `SELECT` and `UPDATE` on `public.profiles` (included in migrations 001/004 and SQL Editor scripts 18/24). For a project where those scripts were already applied, run `grant select, update on public.profiles to service_role;` once in the SQL Editor. Set `SUPABASE_SERVICE_ROLE_KEY` and a private, random `BOOTSTRAP_ADMIN_SECRET` of at least 32 characters in the Supabase Edge Function secrets. Do not put either value in frontend code, the repository, or this chat. Invoke the function once from the Supabase Dashboard's Edge Function tester with the `x-bootstrap-secret` header and a JSON body containing a new password of at least 12 characters. The optional `nim` body field defaults to the local demo Admin NIM `198001012005`; use a different unused 8–20 digit NIM if that one is already taken. The function only creates `admin@uir.ac.id`, confirms its email, and sets its profile role to `Admin`. It rejects duplicate accounts and does not return or log the password.
 
    After a successful invocation, remove the `BOOTSTRAP_ADMIN_SECRET` and delete or disable this bootstrap function. Keep normal account creation on the authenticated Admin invitation flow.
-6. For Vercel deployment, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel Project Settings and redeploy; the build generates `src/js/supabase-config.js` in `dist`. Do not add a service-role key to Vercel's frontend build variables.
+6. For Vercel deployment, set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Vercel Project Settings and redeploy; the build generates `src/js/config/supabase-config.js` in `dist`. Do not add a service-role key to Vercel's frontend build variables.
 7. Create ordinary accounts through the app and confirm their email if email confirmation is enabled. Promote an existing verified account to Admin from the SQL Editor:
 
    ```sql

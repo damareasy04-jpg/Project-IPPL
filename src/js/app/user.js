@@ -1,6 +1,6 @@
 /* =====================================================================
-   KOMPAS Lab - user.js (portal peminjam)
-   Memakai core.js: data, aturan, dan denda sama persis dengan panel Admin.
+   KOMPAS Lab - portal peminjam
+   Memakai logika inti: data, aturan, dan denda.
    ===================================================================== */
 let me = null;
 let passwordResetNim = null;

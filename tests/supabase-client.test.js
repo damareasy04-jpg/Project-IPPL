@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'supabase-client.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'services', 'supabase-client.js'), 'utf8');
 
 function createBackend(session, authOverrides = {}, functionOverrides = {}, queryOverrides = {}) {
     let getUserCalls = 0;
