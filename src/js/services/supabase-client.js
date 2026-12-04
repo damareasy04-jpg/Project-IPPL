@@ -36,6 +36,9 @@
             return 'Terlalu banyak percobaan dalam waktu singkat. Tunggu beberapa saat sebelum mencoba lagi.';
         }
         if (normalized.includes('failed to fetch') || normalized.includes('failed to send a request') || normalized.includes('network request failed')) {
+            if (action === 'signup') {
+                return 'Koneksi ke layanan verifikasi Supabase terputus. Status pengiriman email belum diketahui; jangan ulangi pendaftaran berkali-kali. Periksa log Edge Function start-user-registration.';
+            }
             return 'Tidak dapat terhubung ke layanan login. Periksa koneksi internet lalu coba lagi.';
         }
 

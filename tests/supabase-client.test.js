@@ -108,6 +108,25 @@ test('startRegistration sends details to the pre-verification Edge Function', as
     assert.equal(result.message, 'Akun belum dibuat.');
 });
 
+test('startRegistration explains that a network failure leaves email delivery status unknown', async () => {
+    const { backend } = createBackend(null, {}, {
+        invoke: async () => ({
+            data: null,
+            error: new Error('Failed to send a request to the Edge Function')
+        })
+    });
+
+    await assert.rejects(
+        backend.startRegistration({
+            name: 'Mahasiswa Uji',
+            nim: '198020261001',
+            email: 'uji@example.test',
+            programStudy: 'Teknik Uji'
+        }),
+        /Status pengiriman email belum diketahui/
+    );
+});
+
 test('completeRegistration asks the Edge Function to create the account only after token verification', async () => {
     let invocation;
     const { backend } = createBackend(null, {}, {
